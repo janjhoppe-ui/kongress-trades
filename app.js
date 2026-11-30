@@ -196,6 +196,7 @@
     insider: () => getJSON("data/insiders.json").then(initInsider),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => getJSON("data/markets.json").then(initMarkets),
+    empfehlungen: () => getJSON("data/signals.json").then(initSignals),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
   const updatedText = (iso, extra = "") => {
@@ -205,7 +206,7 @@
   };
 
   // ================================================================ router
-  const TITLES = { kongress: "Kongress", investoren: "Investoren", insider: "Insiderkäufe", trump: "Donald Trump", maerkte: "Märkte" };
+  const TITLES = { kongress: "Kongress", investoren: "Investoren", insider: "Insiderkäufe", trump: "Donald Trump", maerkte: "Märkte", empfehlungen: "Kaufempfehlungen" };
   const subtitles = {};
   let topTabs = null;
   function setView(v, { scroll = true } = {}) {
@@ -633,6 +634,59 @@
   }
   addEventListener("resize", debounce(() => { if (S.view === "maerkte" && S.markets) drawMarketChart(S.markets.markets.find((x) => x.symbol === S.mSel)); }, 120));
 
+
+  // ================================================================ EMPFEHLUNGEN
+  const RATING_CLS = { "Starkes Kaufsignal": "add", Kaufsignal: "new", Beobachten: "same", Vorsicht: "out" };
+  const COMP = [["insider", "Insider", 40], ["inst", "Investoren", 30], ["congress", "Kongress", 20], ["trend", "Trend", 8]];
+  function sigSpark(p) {
+    const s = p.spark || [];
+    if (s.length < 2) return "";
+    const W = 90, H = 30, lo = Math.min(...s), hi = Math.max(...s), span = hi - lo || 1;
+    const pts = s.map((v, i) => `${((i / (s.length - 1)) * W).toFixed(1)},${(H - 2 - ((v - lo) / span) * (H - 4)).toFixed(1)}`).join(" ");
+    const col = s[s.length - 1] >= s[0] ? "var(--green-dot)" : "var(--red-dot)";
+    return `<svg class="sig-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  function sigRow(p, i) {
+    const comps = COMP.filter(([k]) => p.components[k]).map(([k, n]) => `${n} ${p.components[k] > 0 ? "+" : "−"}${nf0.format(Math.abs(p.components[k]))}`).join(" · ");
+    const w = Math.max(4, Math.min(100, (Math.abs(p.score) / 60) * 100));
+    return `<li><button type="button" class="row sig-row" data-signal="${esc(p.ticker)}">
+      <span class="rank">${i + 1}</span>
+      <span class="avatar co" aria-hidden="true">${esc(p.ticker.slice(0, 4))}</span>
+      <span class="stack"><span class="name">${esc(p.name)} <span class="pill ${RATING_CLS[p.rating] || "same"}">${esc(p.rating)}</span></span>
+        <span class="meta">${esc(comps)}</span>
+        <span class="meta sig-reason">${esc(p.reasons[0] || "")}</span></span>
+      <span class="ret"><span class="pct">${nf0.format(p.score)} <small>Pkt.</small></span><span class="sig-bar"><i class="${p.score < 0 ? "neg" : ""}" style="width:${w}%"></i></span>${sigSpark(p)}</span>
+      ${chevron}</button></li>`;
+  }
+  function initSignals(d) {
+    S.sig = d;
+    if (!d) { subtitles.empfehlungen = "Noch keine Auswertung vorhanden"; $("sigBuys").innerHTML = `<li class="empty">Die Auswertung wird beim nächsten Lauf erstellt.</li>`; return; }
+    subtitles.empfehlungen = updatedText(d.updated, " · automatische Auswertung");
+    $("sigMarket").innerHTML = `<p>${esc(d.market ? d.market.text : "Keine Marktdaten vorhanden.")}</p>`;
+    $("sigBuyHead").textContent = `${d.buys.length} Kaufkandidaten`;
+    $("sigBuys").innerHTML = d.buys.length ? d.buys.map(sigRow).join("") : `<li class="empty">Derzeit erreicht keine Aktie genug Punkte.</li>`;
+    $("sigWarn").innerHTML = d.warnings.length ? d.warnings.map(sigRow).join("") : `<li class="empty">Derzeit keine auffälligen Verkaufssignale.</li>`;
+  }
+  function openSignal(tk) {
+    const p = [...S.sig.buys, ...S.sig.warnings].find((x) => x.ticker === tk);
+    if (!p) return;
+    const bars = COMP.map(([k, n, max]) => {
+      const v = p.components[k] || 0, w = Math.min(100, (Math.abs(v) / max) * 100);
+      return `<div class="comp"><span class="k">${n}</span><span class="track"><i class="${v < 0 ? "neg" : ""}" style="width:${w}%"></i></span><span class="v ${cls(v)}">${v > 0 ? "+" : v < 0 ? "−" : ""}${nf0.format(Math.abs(v))}</span></div>`;
+    }).join("");
+    openSheet({
+      key: "signal:" + tk, avatar: tk.slice(0, 4), avatarCls: "co", title: p.name, meta: `${tk} · ${p.rating} · ${nf0.format(p.score)} Punkte`,
+      body: `<div class="metrics">
+        <div class="metric"><div class="k">Kurs</div><div class="v">${nf2.format(p.price)} $</div><div class="s">letzter Schlusskurs</div></div>
+        <div class="metric"><div class="k">3 Monate</div><div class="v ${cls(p.change_3m)}">${pct(p.change_3m)}</div><div class="s">Kursveränderung</div></div>
+        <div class="metric"><div class="k">200 Tage Linie</div><div class="v ${cls(p.dist_200)}">${pct(p.dist_200)}</div><div class="s">${p.above_200 ? "darüber" : "darunter"}</div></div>
+        <div class="metric"><div class="k">Seit dem Signal</div><div class="v ${cls(p.since_signal)}">${pct(p.since_signal)}</div><div class="s">${p.first_signal ? "bekannt seit " + fmtDate(p.first_signal) : "–"}</div></div></div>
+        <h3 class="section-head">Punkte nach Quelle</h3><div class="card comps">${bars}</div>
+        <h3 class="section-head">Begründung</h3><ol class="list reasons">${p.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ol>
+        <p class="footnote">Keine Anlageberatung. <a href="https://finance.yahoo.com/quote/${encodeURIComponent(tk.replace(".", "-"))}" target="_blank" rel="noopener">Kurs und Kennzahlen bei Yahoo Finance</a></p>`,
+    });
+  }
+
   // ================================================================ global clicks
   document.addEventListener("click", (e) => {
     if (e.target.closest("a")) return;
@@ -648,6 +702,7 @@
     const m = e.target.closest("[data-member]"); if (m) return openMember(m.dataset.member);
     const inv = e.target.closest("[data-investor]"); if (inv) return openInvestor(inv.dataset.investor);
     const cl = e.target.closest("[data-cluster]"); if (cl) return openCluster(cl.dataset.cluster);
+    const sg = e.target.closest("[data-signal]"); if (sg) return openSignal(sg.dataset.signal);
   });
 
   function saveUrl() {

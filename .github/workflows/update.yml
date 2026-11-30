@@ -37,6 +37,9 @@ jobs:
       - name: Marktkurse
         run: python scraper/markets.py
         continue-on-error: true
+      - name: Kaufempfehlungen berechnen
+        run: python scraper/signals.py
+        continue-on-error: true
       - name: Änderungen committen
         run: |
           git config user.name "github-actions[bot]"

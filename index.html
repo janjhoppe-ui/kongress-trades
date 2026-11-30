@@ -18,6 +18,7 @@
       <button type="button" role="tab" data-view="insider" aria-selected="false">Insider</button>
       <button type="button" role="tab" data-view="trump" aria-selected="false">Trump</button>
       <button type="button" role="tab" data-view="maerkte" aria-selected="false">Märkte</button>
+      <button type="button" role="tab" data-view="empfehlungen" aria-selected="false">Empfehlungen</button>
     </div>
   </div>
 </nav>
@@ -159,6 +160,26 @@
     <div class="market-grid" id="mGrid"></div>
     <p class="footnote" id="mNote"></p>
   </section>
+  <!-- ============================================================ Empfehlungen -->
+  <section class="page" id="page-empfehlungen" hidden>
+    <div class="card note-card warn">
+      <p><b>Keine Anlageberatung.</b> Die Liste entsteht automatisch aus einem Punktesystem, das Insiderkäufe, Käufe großer Investoren, Kongresstrades und den Kurstrend zusammenzählt. Sie berücksichtigt weder Bewertung noch Bilanz noch deine persönliche Lage und ist nicht an historischen Daten getestet. Nutze sie als Ausgangspunkt für eigene Recherche.</p>
+    </div>
+    <h2 class="section-head">Marktlage</h2>
+    <div class="card prose" id="sigMarket"></div>
+    <h2 class="section-head" id="sigBuyHead">Kaufkandidaten</h2>
+    <ol class="list" id="sigBuys"></ol>
+    <h2 class="section-head">Vorsicht</h2>
+    <ol class="list" id="sigWarn"></ol>
+    <h2 class="section-head">So entsteht die Bewertung</h2>
+    <div class="card prose" id="sigMethod">
+      <p><b>Insiderkäufe, bis 40 Punkte.</b> Käufe von Vorständen und Direktoren über die Börse in den letzten 60 Tagen. Ein Käufer bringt 10 Punkte, zwei 22 und drei oder mehr 30. Dazu kommen bis zu 6 Punkte für das Volumen und 4 Punkte, wenn ein CEO, CFO oder Chairman kauft. Großaktionäre zählen nur halb. Für dieses Signal ist die Wirkung am besten belegt (Lakonishok und Lee 2001, Cohen, Malloy und Pomorski 2012).</p>
+      <p><b>Große Investoren, von minus 15 bis 30 Punkte.</b> Neue oder deutlich aufgestockte Positionen von Investoren mit konzentrierten Portfolios laut 13F, also Berkshire, Appaloosa, Duquesne, Baupost, Third Point, Himalaya, Pershing und Scion, Bridgewater mit geringerem Gewicht. Komplettverkäufe und starke Reduzierungen geben Abzug. JPMorgan und Renaissance fließen nicht ein, weil ihre Bestände eher Kundengeld und Quantmodelle abbilden. Die Daten sind bis zu 45 Tage alt.</p>
+      <p><b>Kongress, von minus 15 bis 20 Punkte.</b> Fünf Punkte je Mitglied, das in den letzten 90 Tagen gekauft hat, vier Punkte Abzug je Verkäufer und drei Zusatzpunkte für Käufer mit überdurchschnittlicher Trefferbilanz. Die Forschung findet hier nur einen schwachen oder gar keinen Vorsprung, deshalb ist das Gewicht gering.</p>
+      <p><b>Trend, von minus 10 bis 8 Punkte.</b> Plus, wenn der Kurs über dem 200 Tage Durchschnitt liegt, Minus darunter. Abzug, wenn die Aktie in drei Monaten schon über 40 % gestiegen oder über 30 % gefallen ist. ETFs, Fonds und Aktien unter 2 Dollar werden ausgeschlossen.</p>
+      <p>Ab 45 Punkten gilt eine Aktie als starkes Kaufsignal, ab 30 als Kaufsignal und ab 18 als Kandidat zum Beobachten. Unter minus 12 Punkten erscheint sie unter Vorsicht.</p>
+    </div>
+  </section>
 </main>
 
 <nav class="tabbar" id="tabbar" aria-label="Bereiche">
@@ -167,6 +188,7 @@
   <button type="button" data-view="insider"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.2-4 4.3-6 8-6s6.8 2 8 6"/></svg><span>Insider</span></button>
   <button type="button" data-view="trump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>Trump</span></button>
   <button type="button" data-view="maerkte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 8-8"/><path d="M15 7h5v5"/></svg><span>Märkte</span></button>
+  <button type="button" data-view="empfehlungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg><span>Kauftipps</span></button>
 </nav>
 
 <!-- Detail sheet -->
