@@ -37,6 +37,9 @@ jobs:
       - name: Marktkurse
         run: python scraper/markets.py
         continue-on-error: true
+      - name: Branchen, Ausschüsse, Leerverkäufe und BaFin
+        run: python scraper/extras.py
+        continue-on-error: true
       - name: Kaufempfehlungen berechnen
         run: python scraper/signals.py
         continue-on-error: true

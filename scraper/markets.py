@@ -89,8 +89,10 @@ def main():
             "history": hist, "intraday": day_series,
         })
         time.sleep(0.3)
+    fx = chart("EURUSD=X", "5d", "1d")
+    eurusd = fx["meta"].get("regularMarketPrice") if fx else old.get("eurusd")
     (DATA / "markets.json").write_text(json.dumps(
-        {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "markets": out},
+        {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "eurusd": eurusd, "markets": out},
         separators=(",", ":")))
     print(f"markets: {len(out)}", file=sys.stderr)
 

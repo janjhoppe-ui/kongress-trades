@@ -98,7 +98,7 @@ def insider_history(first_q="2024q4"):
     # add the daily Form 4 data of the live site for the current quarter
     live = json.loads((DATA / "insiders.json").read_text())["trades"] if (DATA / "insiders.json").exists() else []
     have = {(r["ticker"], r["date"], r["owner"]) for r in rows}
-    rows += [t for t in live if (t["ticker"], t["date"], t["owner"]) not in have]
+    rows += [t for t in live if t.get("type", "Kauf") == "Kauf" and (t["ticker"], t["date"], t["owner"]) not in have]
     return [r for r in rows if re.fullmatch(r"[A-Z][A-Z0-9.\-]{0,6}", r["ticker"] or "") and r["ticker"] not in ("NONE", "NA")]
 
 

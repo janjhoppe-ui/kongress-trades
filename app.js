@@ -10,8 +10,9 @@
     inst: null, ins: null, insMin: 100000, insShown: 60,
     trump: null, trumpType: "", trumpShown: 60,
     markets: null, mSel: "^GSPC", mRange: "1M",
-    sheetKey: "",
+    sheetKey: "", ccy: "USD", fx: null, insMode: "buy",
   };
+  try { if (localStorage.getItem("ccy") === "EUR") S.ccy = "EUR"; } catch (_) { /* storage blocked */ }
 
   // ================================================================ formatting
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -25,14 +26,19 @@
   };
   const cls = (x) => { const r = x == null ? 0 : Math.round(x * 1000); return r > 0 ? "up" : r < 0 ? "down" : ""; };
   const fmtDate = (d) => (d ? new Date(d.length === 10 ? d + "T00:00:00" : d).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) : "–");
-  const money = (n) => {
+  const conv = (n, cur = "USD") => (n == null || !S.fx || cur === S.ccy ? n : cur === "USD" ? n / S.fx : n * S.fx);
+  const sym = () => (S.ccy === "EUR" && S.fx ? "€" : "$");
+  const money = (n, cur = "USD") => {
     if (n == null) return "–";
-    const a = Math.abs(n);
-    if (a >= 1e9) return nf1.format(n / 1e9).replace(",0", "") + " Mrd. $";
-    if (a >= 1e6) return nf1.format(n / 1e6).replace(",0", "") + " Mio. $";
-    if (a >= 1e3) return nf0.format(n / 1e3) + " Tsd. $";
-    return nf0.format(n) + " $";
+    if (!S.fx && cur === "EUR") return nf0.format(n) + " €";
+    n = conv(n, cur);
+    const a = Math.abs(n), c = sym();
+    if (a >= 1e9) return nf1.format(n / 1e9).replace(",0", "") + " Mrd. " + c;
+    if (a >= 1e6) return nf1.format(n / 1e6).replace(",0", "") + " Mio. " + c;
+    if (a >= 1e3) return nf0.format(n / 1e3) + " Tsd. " + c;
+    return nf0.format(n) + " " + c;
   };
+  const price = (n, cur = "USD") => (n == null ? "–" : !S.fx && cur === "EUR" ? nf2.format(n) + " €" : nf2.format(conv(n, cur)) + " " + sym());
   const amount = (t) => (t.amount_min == null ? esc(t.amount || "–") : t.amount_max == null ? "über " + money(t.amount_min - 1) : money(t.amount_min) + " bis " + money(t.amount_max));
   const partyCode = (p) => (p === "Democrat" ? "D" : p === "Republican" ? "R" : p === "Independent" ? "I" : "");
   const partyName = (p) => ({ Democrat: "Demokrat", Republican: "Republikaner", Independent: "Unabhängig" }[p] || "Partei unbekannt");
@@ -193,10 +199,11 @@
   const loaders = {
     kongress: () => Promise.all([getJSON("data/trades.json"), getJSON("data/performance.json")]).then(([d, perf]) => initKongress(d, perf)),
     investoren: () => getJSON("data/institutions.json").then(initInvestors),
-    insider: () => getJSON("data/insiders.json").then(initInsider),
+    insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => getJSON("data/markets.json").then(initMarkets),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json")]).then(([a, b]) => { initSignals(a); initBacktest(b); }),
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json")])
+      .then(([a, b, c, d]) => { S.backtest = b; initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
   const updatedText = (iso, extra = "") => {
@@ -206,7 +213,7 @@
   };
 
   // ================================================================ router
-  const TITLES = { kongress: "Kongress", investoren: "Investoren", insider: "Insiderkäufe", trump: "Donald Trump", maerkte: "Märkte", empfehlungen: "Kaufempfehlungen" };
+  const TITLES = { kongress: "Kongress", investoren: "Investoren", insider: "Insider", trump: "Donald Trump", maerkte: "Märkte", empfehlungen: "Kaufempfehlungen" };
   const subtitles = {};
   let topTabs = null;
   function setView(v, { scroll = true } = {}) {
@@ -246,7 +253,8 @@
     const paper = d.filings || [];
     $("paperSummary").textContent = `Nicht auswertbare Meldungen (${paper.length})`;
     $("paper").innerHTML = paper.slice(0, 400).map((f) => `<li>${fmtDate(f.filed)} · ${esc(f.member)} · <a href="${esc(f.source)}" target="_blank" rel="noopener">${f.paper ? "Papiermeldung" : "Meldung"}</a></li>`).join("");
-    renderSummary(); renderRank(); applyTrades();
+    S.committees = d.committees || {};
+    renderSummary(); renderRank(); applyTrades(); renderConflicts();
     const who = new URLSearchParams(location.search).get("politiker");
     if (who && S.byMember.has(who)) openMember(who);
   }
@@ -294,9 +302,32 @@
     const who = showMember ? `<span class="who" data-member="${esc(t.member)}">${esc(t.member)}</span> · ` : "";
     const filed = `gemeldet ${fmtDate(t.filed)}${t._delay != null ? ` <span class="${late ? "late" : ""}">(${t._delay} T.)</span>` : ""}`;
     return `<li class="trow">
-      <div class="top">${t.ticker ? `<span class="tk click" data-ticker="${esc(t.ticker)}">${esc(t.ticker)}</span>` : ""}<span class="pill ${typeClass(t.type)}">${esc(t.type)}</span>${/^(OP|Stock Option)$/.test(t.asset_type || "") ? '<span class="pill swap">Option</span>' : ""}<span class="asset" title="${esc(t.asset)}">${esc(t.asset)}</span></div>
+      <div class="top">${t.ticker ? `<span class="tk click" data-ticker="${esc(t.ticker)}">${esc(t.ticker)}</span>` : ""}<span class="pill ${typeClass(t.type)}">${esc(t.type)}</span>${/^(OP|Stock Option)$/.test(t.asset_type || "") ? '<span class="pill swap">Option</span>' : ""}${t.conflict ? `<span class="pill cut" title="${esc(conflictText(t))}">Ausschuss</span>` : ""}<span class="asset" title="${esc(t.asset)}">${esc(t.asset)}</span></div>
       <div class="right">${right}</div>
-      <div class="sub">${who}${fmtDate(t.date)} · ${t.ret != null ? amount(t) + " · " : ""}${filed} · <a href="${esc(t.source)}" target="_blank" rel="noopener">Original</a></div></li>`;
+      <div class="sub">${who}${fmtDate(t.date)} · ${t.ret != null ? amount(t) + " · " : ""}${filed} · <a href="${esc(t.source)}" target="_blank" rel="noopener">Original</a></div>
+      ${t.conflict ? `<div class="sub conflict">${esc(conflictText(t))}</div>` : ""}</li>`;
+  }
+  function conflictText(t) {
+    const c = t.conflict.map((x) => x.committee + (x.title ? ` (${x.title === "Chair" ? "Vorsitz" : x.title === "Ranking Member" ? "Sprecher der Minderheit" : x.title})` : "")).join(" und ");
+    return `${t.member.split(" ").slice(-1)[0]} sitzt im ${c}, der die Branche ${t.sector} beaufsichtigt.`;
+  }
+  function renderConflicts() {
+    const cut = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+    const by = new Map();
+    for (const t of S.trades) {
+      if (!t.conflict || (t.filed || "") < cut) continue;
+      if (!by.has(t.member)) by.set(t.member, { member: t.member, party: t.party, chamber: t.chamber, state: t.state, district: t.district, n: 0, buys: 0, sells: 0, sectors: new Set(), committees: new Set() });
+      const g = by.get(t.member);
+      g.n++; if (t.type === "Kauf") g.buys++; else g.sells++;
+      g.sectors.add(t.sector); t.conflict.forEach((c) => g.committees.add(c.committee));
+    }
+    const list = [...by.values()].sort((a, b) => b.n - a.n);
+    $("conflictHead").textContent = `Mögliche Interessenkonflikte · ${list.length} Politiker`;
+    $("conflictList").innerHTML = list.length ? list.slice(0, 15).map((g) => `<li><button type="button" class="row" data-member="${esc(g.member)}" style="grid-template-columns:40px minmax(0,1fr) auto 14px;padding-left:14px">
+      <span class="avatar ${partyCode(g.party)}" aria-hidden="true">${esc(initials(g.member))}</span>
+      <span class="stack"><span class="name">${esc(g.member)}</span><span class="meta">${esc([...g.committees].join(", "))}</span><span class="meta">Branchen ${esc([...g.sectors].join(", "))}</span></span>
+      <span class="ret"><span class="pct">${g.n}</span><span class="vs">${g.buys} Käufe · ${g.sells} Verk.</span></span>${chevron}</button></li>`).join("")
+      : `<li class="empty">Keine Trades in Branchen, die der eigene Ausschuss beaufsichtigt.</li>`;
   }
   function applyTrades() {
     const q = $("q").value.trim().toLowerCase();
@@ -353,11 +384,15 @@
       <div class="metric"><div class="k">Trades</div><div class="v">${m.n}</div><div class="s">${m.buys} Käufe · ${m.sells} Verkäufe</div></div></div>`
       : `<div class="metrics"><div class="metric" style="grid-column:1/-1"><div class="k">Bewertung</div><div class="s" style="white-space:normal">Keine Aktientrades mit Kursdaten in den letzten 12 Monaten.</div></div></div>`;
     const hist = [...trades].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    const bio = (trades.find((t) => t.bioguide) || {}).bioguide;
+    const coms = (S.committees || {})[bio] || [];
+    const nConf = trades.filter((t) => t.conflict).length;
+    const comHtml = coms.length ? `<h3 class="section-head">Ausschüsse mit Branchenbezug</h3><ol class="list reasons">${coms.map((c) => `<li><b>${esc(c.name)}</b>${c.title ? ` · ${esc(c.title === "Chair" ? "Vorsitz" : c.title === "Ranking Member" ? "Sprecher der Minderheit" : c.title)}` : ""}<br><span class="meta" style="white-space:normal">beaufsichtigt ${esc(c.sectors.join(", "))}</span></li>`).join("")}</ol>${nConf ? `<p class="footnote">${nConf} Transaktionen betreffen Branchen, die diese Ausschüsse beaufsichtigen. Sie sind unten mit „Ausschuss“ markiert.</p>` : ""}` : "";
     const chart = S.perf ? `<h3 class="section-head">Rendite je Trade seit Handelstag</h3><div class="card chart-card">${scatter(trades.filter((t) => t.date >= S.perf.window_start), S.perf)}</div>` : "";
     openSheet({
       key: "politiker:" + name, avatar: initials(name), avatarCls: partyCode(info.party), title: name,
       meta: `${partyName(info.party)} · ${where(info)}`,
-      body: metrics + chart + `<h3 class="section-head">Historie · ${hist.length.toLocaleString("de-DE")} Transaktionen</h3><ol class="list trades">${hist.slice(0, 300).map((t) => tradeRow(t, { showMember: false })).join("")}${hist.length > 300 ? `<li class="empty">Die ältesten ${hist.length - 300} Transaktionen sind ausgeblendet.</li>` : ""}</ol>`,
+      body: metrics + comHtml + chart + `<h3 class="section-head">Historie · ${hist.length.toLocaleString("de-DE")} Transaktionen</h3><ol class="list trades">${hist.slice(0, 300).map((t) => tradeRow(t, { showMember: false })).join("")}${hist.length > 300 ? `<li class="empty">Die ältesten ${hist.length - 300} Transaktionen sind ausgeblendet.</li>` : ""}</ol>`,
     });
   }
   segmented($("kongressMode"), (v) => { S.kMode = v; $("kRank").hidden = v !== "rank"; $("kTrades").hidden = v !== "trades"; requestAnimationFrame(relayoutAll); });
@@ -432,63 +467,90 @@
     });
   }
 
-  // ================================================================ INSIDER
-  function initInsider(d) {
-    S.ins = d;
-    if (!d || !d.trades.length) { subtitles.insider = "Noch keine Insiderdaten vorhanden"; $("insList").innerHTML = `<li class="empty">Die Insiderkäufe werden beim nächsten Lauf geladen.</li>`; $("insMore").hidden = true; return; }
-    d.trades.forEach((t) => (t._search = `${t.issuer} ${t.ticker} ${t.owner}`.toLowerCase()));
-    subtitles.insider = updatedText(d.updated, " · Formular 4 bei der SEC");
+  // ================================================================ INSIDER (USA purchases, USA sales, Germany)
+  const insRows = () => {
+    if (S.insMode === "de") return (S.bafin && S.bafin.trades) || [];
+    if (!S.ins) return [];
+    return S.ins.trades.filter((t) => (t.type || "Kauf") === (S.insMode === "sell" ? "Verkauf" : "Kauf"));
+  };
+  const nm = (x, cur) => (cur === "EUR" ? x : titleCase(x));
+  const usd = (t) => (t.currency === "EUR" ? (S.fx ? t.value * S.fx : t.value * 1.08) : t.value);
+  function initInsider(d, bafin) {
+    S.ins = d; S.bafin = bafin;
+    [d && d.trades, bafin && bafin.trades].forEach((arr) => (arr || []).forEach((t) => (t._search = `${t.issuer} ${t.ticker || ""} ${t.owner} ${t.isin || ""}`.toLowerCase())));
+    subtitles.insider = S.insMode === "de"
+      ? (bafin ? updatedText(bafin.updated, " · Eigengeschäfte von Führungskräften bei der BaFin") : "Noch keine BaFin Daten vorhanden")
+      : (d ? updatedText(d.updated, " · Formular 4 bei der SEC") : "Noch keine Insiderdaten vorhanden");
+    if (S.view === "insider") $("subtitle").textContent = subtitles.insider;
+    const rows = insRows();
     const since30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
-    const recent = d.trades.filter((t) => t.filed >= since30);
+    const recent = rows.filter((t) => (t.filed || t.date) >= since30);
     const vol = recent.reduce((s, t) => s + t.value, 0);
-    const biggest = [...recent].sort((a, b) => b.value - a.value)[0];
-    const groups = new Map(); // at least two different insiders buying the same stock within 30 days
-    for (const t of recent) {
-      const k = t.ticker || t.issuer;
-      if (!groups.has(k)) groups.set(k, { key: k, ticker: t.ticker, issuer: t.issuer, owners: new Set(), value: 0, last: "", since: null });
+    const cur = S.insMode === "de" ? "EUR" : "USD";
+    const biggest = [...recent].sort((a, b) => usd(b) - usd(a))[0];
+    const kind = S.insMode === "sell" ? "Verkäufe" : S.insMode === "de" ? "Geschäfte" : "Käufe";
+    const groups = new Map();
+    for (const t of recent.filter((x) => (x.type || "Kauf") === "Kauf")) {
+      const k = t.ticker || t.isin || t.issuer;
+      if (!groups.has(k)) groups.set(k, { key: k, ticker: t.ticker, issuer: t.issuer, owners: new Set(), value: 0, last: "", since: null, cur: t.currency || "USD" });
       const g = groups.get(k); g.owners.add(t.owner); g.value += t.value;
       if (t.date > g.last) { g.last = t.date; g.since = t.since; }
     }
     const clusters = [...groups.values()].filter((g) => g.owners.size >= 2).sort((a, b) => b.owners.size - a.owners.size || b.value - a.value);
-    $("insSummary").innerHTML = `
-      <div class="tile"><div class="k">Käufe in 30 Tagen</div><div class="v">${recent.length.toLocaleString("de-DE")}</div><div class="s">zusammen ${money(vol)}</div></div>
-      ${biggest ? `<div class="tile link" data-cluster="${esc(biggest.ticker || biggest.issuer)}"><div class="k">Größter Kauf</div><div class="v">${money(biggest.value)}</div><div class="s">${esc(biggest.ticker || "")} · ${esc(titleCase(biggest.owner))}</div></div>` : ""}
-      <div class="tile"><div class="k">Mehrere Insider</div><div class="v">${clusters.length}</div><div class="s">Aktien mit Käufen von 2 oder mehr Insidern</div></div>`;
+    const planned = S.insMode === "sell" ? recent.filter((t) => t.planned).length : 0;
+    $("insSummary").innerHTML = !rows.length ? "" : `
+      <div class="tile"><div class="k">${kind} in 30 Tagen</div><div class="v">${recent.length.toLocaleString("de-DE")}</div><div class="s">zusammen ${money(vol, cur)}</div></div>
+      ${biggest ? `<div class="tile link" data-cluster="${esc(biggest.ticker || biggest.isin || biggest.issuer)}"><div class="k">${S.insMode === "de" ? `Größtes Geschäft (${biggest.type})` : S.insMode === "sell" ? "Größter Verkauf" : "Größter Kauf"}</div><div class="v">${money(biggest.value, cur)}</div><div class="s">${esc(biggest.ticker || nm(biggest.issuer, cur))} · ${esc(nm(biggest.owner, cur))}</div></div>` : ""}
+      <div class="tile"><div class="k">${S.insMode === "sell" ? "Davon geplant (10b5‑1)" : "Mehrere Insider kaufen"}</div><div class="v">${S.insMode === "sell" ? planned.toLocaleString("de-DE") : clusters.length}</div><div class="s">${S.insMode === "sell" ? "lange vorher festgelegte Verkäufe" : "Aktien mit Käufen von 2 oder mehr Personen"}</div></div>`;
+    $("insClusterBox").hidden = S.insMode === "sell";
     $("clusterList").innerHTML = clusters.length ? clusters.slice(0, 12).map((g) => `<li><button type="button" class="row" data-cluster="${esc(g.key)}" style="grid-template-columns:40px minmax(0,1fr) auto 14px;padding-left:14px">
       <span class="avatar co" aria-hidden="true">${esc((g.ticker || initials(g.issuer)).slice(0, 4))}</span>
-      <span class="stack"><span class="name">${esc(titleCase(g.issuer))}</span><span class="meta">${g.owners.size} Insider · zuletzt ${fmtDate(g.last)}</span></span>
-      <span class="ret"><span class="pct">${money(g.value)}</span><span class="vs">${g.since != null ? `<span class="${cls(g.since)}">${pct(g.since)}</span> seit Kauf` : "gekauft"}</span></span>${chevron}</button></li>`).join("")
-      : `<li class="empty">In den letzten 30 Tagen haben keine zwei Insider dieselbe Aktie gekauft.</li>`;
+      <span class="stack"><span class="name">${esc(nm(g.issuer, g.cur))}</span><span class="meta">${g.owners.size} Personen · zuletzt ${fmtDate(g.last)}</span></span>
+      <span class="ret"><span class="pct">${money(g.value, g.cur)}</span><span class="vs">${g.since != null ? `<span class="${cls(g.since)}">${pct(g.since)}</span> seit Kauf` : "gekauft"}</span></span>${chevron}</button></li>`).join("")
+      : `<li class="empty">In den letzten 30 Tagen haben keine zwei Personen dieselbe Aktie gekauft.</li>`;
+    $("insFoot").textContent = S.insMode === "de"
+      ? "Führungskräfte börsennotierter Unternehmen in Deutschland und ihnen nahestehende Personen müssen eigene Geschäfte nach Artikel 19 der Marktmissbrauchsverordnung innerhalb von drei Geschäftstagen melden, sobald sie 20.000 Euro im Jahr übersteigen. Die BaFin veröffentlicht diese Meldungen. Gezeigt werden Käufe und Verkäufe von Aktien der letzten 120 Tage, die Kursentwicklung stammt von Xetra Kursen bei Yahoo Finance."
+      : S.insMode === "sell"
+        ? "Insiderverkäufe sagen weniger aus als Käufe, weil Insider oft aus privaten Gründen verkaufen, etwa für Steuern oder einen Hauskauf. Verkäufe nach einem 10b5‑1 Plan wurden Monate vorher festgelegt und sind deshalb markiert. In der Branchen Heatmap zählen nur ungeplante Verkäufe. „Kurs seither“ zeigt die Kursentwicklung seit dem Verkauf."
+        : "Vorstände, Direktoren und Großaktionäre mit mehr als 10 % müssen jeden Handel innerhalb von zwei Geschäftstagen mit Formular 4 bei der SEC melden. Studien zeigen, dass vor allem ungewöhnliche Käufe und Käufe mehrerer Insider zugleich auf eine bessere Kursentwicklung hindeuten. Im eigenen Backtest dieser Seite hat sich das für 2025 und 2026 allerdings nicht bestätigt.";
     renderInsider();
   }
   function insRow(t) {
-    return `<li class="trow"><div class="top">${t.ticker ? `<span class="tk">${esc(t.ticker)}</span>` : ""}<span class="asset">${esc(titleCase(t.issuer))}</span></div>
-      <div class="right"><div class="amt" style="font-weight:600">${money(t.value)}</div><div class="sub">${t.since != null ? `<span class="${cls(t.since)}">${pct(t.since)}</span> seit Kauf` : `${nf0.format(t.shares)} × ${nf2.format(t.price)} $`}</div></div>
-      <div class="sub">${esc(titleCase(t.owner))}${t.role ? ` · ${esc(t.role)}` : ""} · ${fmtDate(t.date)} · <a href="${esc(t.source)}" target="_blank" rel="noopener">Formular 4</a></div></li>`;
+    const cur = t.currency || "USD";
+    const isDe = cur === "EUR";
+    const sell = (t.type || "Kauf") === "Verkauf";
+    const right = `<div class="amt" style="font-weight:600">${money(t.value, cur)}</div><div class="sub">${t.since != null ? `<span class="${cls(t.since)}">${pct(t.since)}</span> ${sell && !isDe ? "Kurs seither" : sell ? "seit Verkauf" : "seit Kauf"}` : t.price ? price(t.price, cur) + " je Aktie" : ""}</div>`;
+    return `<li class="trow"><div class="top">${t.ticker ? `<span class="tk">${esc(t.ticker)}</span>` : ""}${isDe || sell ? `<span class="pill ${sell ? "sell" : "buy"}">${sell ? "Verkauf" : "Kauf"}</span>` : ""}${t.planned ? '<span class="pill same">geplant 10b5‑1</span>' : ""}<span class="asset">${esc(nm(t.issuer, cur))}</span></div>
+      <div class="right">${right}</div>
+      <div class="sub">${esc(nm(t.owner, cur))}${t.role ? ` · ${esc(t.role)}` : ""} · ${fmtDate(t.date)}${isDe ? "" : ` · <a href="${esc(t.source)}" target="_blank" rel="noopener">Formular 4</a>`}</div></li>`;
   }
   function renderInsider() {
-    if (!S.ins || !S.ins.trades.length) return;
+    const all = insRows();
+    if (!all.length) { $("insList").innerHTML = `<li class="empty">${S.insMode === "de" ? "Die BaFin Meldungen werden beim nächsten Lauf geladen." : "Die Insidermeldungen werden beim nächsten Lauf geladen."}</li>`; $("insMore").hidden = true; $("insCount").textContent = ""; return; }
     const q = $("insQ").value.trim().toLowerCase();
-    const r = S.ins.trades.filter((t) => t.value >= S.insMin && (!q || t._search.includes(q)));
-    $("insCount").textContent = `${r.length.toLocaleString("de-DE")} Insiderkäufe seit ${fmtDate(S.ins.days[0])}`;
-    $("insList").innerHTML = r.length ? r.slice(0, S.insShown).map(insRow).join("") : `<li class="empty">Keine Käufe für diese Auswahl.</li>`;
+    const r = all.filter((t) => usd(t) >= S.insMin && (!q || t._search.includes(q)));
+    const since = S.insMode === "de" ? S.bafin.since : S.ins.days[0];
+    $("insCount").textContent = `${r.length.toLocaleString("de-DE")} ${S.insMode === "sell" ? "Insiderverkäufe" : S.insMode === "de" ? "Geschäfte von Führungskräften" : "Insiderkäufe"} seit ${fmtDate(since)}`;
+    $("insList").innerHTML = r.length ? r.slice(0, S.insShown).map(insRow).join("") : `<li class="empty">Keine Geschäfte für diese Auswahl.</li>`;
     $("insMore").hidden = S.insShown >= r.length;
   }
   function openCluster(key) {
-    const rows = S.ins.trades.filter((t) => (t.ticker || t.issuer) === key).sort((a, b) => b.date.localeCompare(a.date));
+    const rows = insRows().filter((t) => (t.ticker || t.isin || t.issuer) === key).sort((a, b) => b.date.localeCompare(a.date));
     if (!rows.length) return;
+    const cur = rows[0].currency || "USD";
     const total = rows.reduce((s, t) => s + t.value, 0);
     const owners = new Set(rows.map((t) => t.owner)).size;
     openSheet({
-      key: "insider:" + key, avatar: (rows[0].ticker || initials(rows[0].issuer)).slice(0, 4), avatarCls: "co", title: titleCase(rows[0].issuer),
-      meta: `${rows[0].ticker ? rows[0].ticker + " · " : ""}${owners} Insider · ${rows.length} Käufe`,
-      body: `<div class="metrics"><div class="metric"><div class="k">Volumen</div><div class="v">${money(total)}</div><div class="s">alle Käufe</div></div>
-        <div class="metric"><div class="k">Insider</div><div class="v">${owners}</div><div class="s">verschiedene Personen</div></div>
-        <div class="metric"><div class="k">Seit Kauf</div><div class="v ${cls(rows[0].since)}">${pct(rows[0].since)}</div><div class="s">letzter Kauf</div></div>
-        <div class="metric"><div class="k">Letzter Kauf</div><div class="v" style="font-size:1.0625rem;line-height:1.9">${fmtDate(rows[0].date)}</div><div class="s">Handelstag</div></div></div>
-        <h3 class="section-head">Käufe</h3><ol class="list trades">${rows.map(insRow).join("")}</ol>`,
+      key: "insider:" + key, avatar: (rows[0].ticker || initials(rows[0].issuer)).slice(0, 4), avatarCls: "co", title: nm(rows[0].issuer, cur),
+      meta: `${rows[0].ticker ? rows[0].ticker + " · " : ""}${rows[0].isin ? rows[0].isin + " · " : ""}${owners} Personen · ${rows.length} Geschäfte`,
+      body: `<div class="metrics"><div class="metric"><div class="k">Volumen</div><div class="v">${money(total, cur)}</div><div class="s">alle Geschäfte</div></div>
+        <div class="metric"><div class="k">Personen</div><div class="v">${owners}</div><div class="s">verschiedene Melder</div></div>
+        <div class="metric"><div class="k">Seither</div><div class="v ${cls(rows[0].since)}">${pct(rows[0].since)}</div><div class="s">letztes Geschäft</div></div>
+        <div class="metric"><div class="k">Letztes Geschäft</div><div class="v" style="font-size:1.0625rem;line-height:1.9">${fmtDate(rows[0].date)}</div><div class="s">Handelstag</div></div></div>
+        <h3 class="section-head">Geschäfte</h3><ol class="list trades">${rows.map(insRow).join("")}</ol>`,
     });
   }
+  segmented($("insModeSeg"), (v) => { S.insMode = v; S.insShown = 60; initInsider(S.ins, S.bafin); });
   segmented($("insMin"), (v) => { S.insMin = +v; S.insShown = 60; renderInsider(); });
   $("insQ").addEventListener("input", debounce(() => { S.insShown = 60; renderInsider(); }));
   $("insMore").addEventListener("click", () => { S.insShown += 60; renderInsider(); });
@@ -528,7 +590,7 @@
   const RANGES = [["1T", 0], ["1W", 7], ["1M", 30], ["1J", 365], ["5J", 1830]];
   const RANGE_TEXT = { "1T": "heute", "1W": "in einer Woche", "1M": "in einem Monat", "1J": "in einem Jahr", "5J": "in fünf Jahren" };
   const rangeChange = (m) => ({ "1T": m.change_1d, "1W": m.change_1w, "1M": m.change_1m, "1J": m.change_1y, "5J": m.change_5y }[S.mRange]);
-  const fmtPrice = (m, v) => (v == null ? "–" : m.unit.startsWith("$") ? nf2.format(v) + " $" : nf2.format(v));
+  const fmtPrice = (m, v) => (v == null ? "–" : m.unit.startsWith("$") ? price(v) : nf2.format(v));
   function seriesFor(m, range) {
     if (range === "1T") return (m.intraday || []).slice();
     const days = RANGES.find((r) => r[0] === range)[1];
@@ -674,14 +736,32 @@
     return `<li><button type="button" class="row sig-row" data-signal="${esc(p.ticker)}">
       <span class="rank">${i + 1}</span>
       <span class="avatar co" aria-hidden="true">${esc(p.ticker.slice(0, 4))}</span>
-      <span class="stack"><span class="name">${esc(p.name)} <span class="pill ${RATING_CLS[p.rating] || "same"}">${esc(p.rating)}</span></span>
+      <span class="stack"><span class="name">${esc(p.name)} <span class="pill ${RATING_CLS[p.rating] || "same"}">${esc(p.rating)}</span>${p.short && p.short.dtc >= 8 ? ' <span class="pill cut">Short</span>' : ""}</span>
         <span class="meta">${esc(comps)}</span>
         <span class="meta sig-reason">${esc(p.reasons[0] || "")}</span></span>
       <span class="ret"><span class="pct">${nf0.format(p.score)} <small>Pkt.</small></span><span class="sig-bar"><i class="${p.score < 0 ? "neg" : ""}" style="width:${w}%"></i></span>${sigSpark(p)}</span>
       ${chevron}</button></li>`;
   }
-  function initSignals(d) {
-    S.sig = d;
+  function renderHeat(sec) {
+    if (!sec || !Object.keys(sec.heat || {}).length) { $("heatBox").innerHTML = `<p class="empty">Die Branchenauswertung wird beim nächsten Lauf erstellt.</p>`; return; }
+    const groups = ["Kongress", "Insider", "Investoren"];
+    const cell = (v) => {
+      if (!v || v.buy + v.sell === 0) return `<td class="hm-empty">–</td>`;
+      const net = (v.buy - v.sell) / (v.buy + v.sell);
+      const vol = v.buy + v.sell;
+      const strength = Math.min(1, 0.25 + Math.log10(Math.max(vol, 1e4) / 1e4) / 6);
+      const col = net >= 0 ? "var(--green-dot)" : "var(--red-dot)";
+      const alpha = Math.round(Math.abs(net) * strength * 100);
+      return `<td style="background:color-mix(in srgb, ${col} ${alpha}%, transparent)" title="${v.n_buy} Käufe, ${v.n_sell} Verkäufe"><b>${net >= 0 ? "+" : "−"}${nf0.format(Math.abs(net) * 100)} %</b><span>${money(vol)}</span></td>`;
+    };
+    const rows = Object.entries(sec.heat).slice(0, 16);
+    $("heatBox").innerHTML = `<div class="card table-card"><table class="heat"><thead><tr><th></th>${groups.map((g) => `<th>${g}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(([name, v]) => `<tr><th scope="row">${esc(name)}</th>${groups.map((g) => cell(v[g])).join("")}</tr>`).join("")}</tbody></table></div>
+      <p class="footnote">Netto Kaufanteil je Branche, also Käufe minus Verkäufe geteilt durch das gesamte Volumen. Grün heißt, es wird überwiegend gekauft, rot heißt, es wird überwiegend verkauft. Je kräftiger die Farbe, desto eindeutiger und größer das Volumen. Kongress zählt Meldungen der letzten 90 Tage nach Mitte der Betragsspanne, Insider die Käufe und ungeplanten Verkäufe der letzten 60 Tage, Investoren die Veränderungen im letzten 13F Quartal ohne JPMorgan und Renaissance.</p>`;
+  }
+  function initSignals(d, sec, shorts) {
+    S.sig = d; S.sectors = sec || S.sectors; S.shorts = shorts || S.shorts;
+    renderHeat(S.sectors);
     if (!d) { subtitles.empfehlungen = "Noch keine Auswertung vorhanden"; $("sigBuys").innerHTML = `<li class="empty">Die Auswertung wird beim nächsten Lauf erstellt.</li>`; return; }
     subtitles.empfehlungen = updatedText(d.updated, " · automatische Auswertung");
     $("sigMarket").innerHTML = `<p>${esc(d.market ? d.market.text : "Keine Marktdaten vorhanden.")}</p>`;
@@ -742,10 +822,11 @@
     openSheet({
       key: "signal:" + tk, avatar: tk.slice(0, 4), avatarCls: "co", title: p.name, meta: `${tk} · ${p.rating} · ${nf0.format(p.score)} Punkte`,
       body: `<div class="metrics">
-        <div class="metric"><div class="k">Kurs</div><div class="v">${nf2.format(p.price)} $</div><div class="s">letzter Schlusskurs</div></div>
+        <div class="metric"><div class="k">Kurs</div><div class="v">${price(p.price)}</div><div class="s">letzter Schlusskurs</div></div>
         <div class="metric"><div class="k">3 Monate</div><div class="v ${cls(p.change_3m)}">${pct(p.change_3m)}</div><div class="s">Kursveränderung</div></div>
         <div class="metric"><div class="k">200 Tage Linie</div><div class="v ${cls(p.dist_200)}">${pct(p.dist_200)}</div><div class="s">${p.above_200 ? "darüber" : "darunter"}</div></div>
         <div class="metric"><div class="k">Seit dem Signal</div><div class="v ${cls(p.since_signal)}">${pct(p.since_signal)}</div><div class="s">${p.first_signal ? "bekannt seit " + fmtDate(p.first_signal) : "–"}</div></div></div>
+        ${p.short ? `<div class="card note-card ${p.short.dtc >= 8 ? "warn" : ""}"><p><b>Leerverkäufe laut FINRA:</b> ${nf0.format(p.short.short)} Aktien sind leerverkauft. Bei durchschnittlichem Handelsvolumen bräuchte es ${nf1.format(p.short.dtc)} Tage, um alle Positionen einzudecken${p.short.change ? `, zur Vorperiode ${pct(p.short.change)}` : ""}. ${p.short.dtc >= 8 ? "Das ist viel und zeigt, dass Profis auf fallende Kurse setzen." : "Das ist unauffällig."}</p></div>` : ""}
         <h3 class="section-head">Punkte nach Quelle</h3><div class="card comps">${bars}</div>
         ${p.tech ? `<h3 class="section-head">Technische Analyse</h3><div class="tech-grid">
           <div class="metric"><div class="k">200 Tage Linie</div><div class="v sm"><span class="pill ${FLAG[p.tech.flags.sma200 || "neutral"][1]}">${FLAG[p.tech.flags.sma200 || "neutral"][0]}</span></div><div class="s">${pct(p.dist_200)} Abstand</div></div>
@@ -784,8 +865,23 @@
     try { history.replaceState(null, "", (p.toString() ? "?" + p : location.pathname) + "#" + S.view); } catch (_) { /* sandboxed viewer */ }
   }
 
+  // ================================================================ currency toggle
+  const ccySeg = segmented($("ccySeg"), (v) => {
+    S.ccy = v;
+    try { localStorage.setItem("ccy", v); } catch (_) { /* storage blocked */ }
+    if (sheetOpen) closeSheet();
+    if (S.trades.length) { renderSummary(); renderRank(); renderTrades(); renderConflicts(); }
+    if (S.inst) initInvestors(S.inst);
+    if (S.ins) initInsider(S.ins, S.bafin);
+    if (S.trump) initTrump(S.trump);
+    if (S.markets) initMarkets(S.markets);
+    if (S.sig) { initSignals(S.sig, S.sectors, S.shorts); }
+  });
+  ccySeg && ccySeg.set(S.ccy);
+
   // ================================================================ start
   const startView = location.hash.slice(1);
-  setView(TITLES[startView] ? startView : "kongress", { scroll: false });
-  if (S.view !== "kongress") ensure("kongress");
+  getJSON("data/markets.json").then((m) => { if (m && m.eurusd) S.fx = m.eurusd; else { S.ccy = "USD"; ccySeg && ccySeg.set("USD"); $("ccySeg").hidden = true; } })
+    .then(() => setView(TITLES[startView] ? startView : "kongress", { scroll: false }));
+  if (startView && startView !== "kongress") setTimeout(() => ensure("kongress"), 300);
 })();

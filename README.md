@@ -16,6 +16,8 @@ Statische Webseite, die die Wertpapiergeschäfte von Mitgliedern des US Kongress
 
 `scraper/ta.py` enthält die technischen Indikatoren 200 Tage Linie, RSI, MACD und Point and Figure, `scraper/model.py` das gemeinsame Punktesystem. `scraper/backtest.py` testet das Modell ohne Nachrichten an den historischen Daten seit März 2025 und läuft monatlich über `.github/workflows/backtest.yml`.
 
+`scraper/extras.py` ordnet jede Aktie über den SIC Code der SEC einer Branche zu, gleicht Kongresstrades mit den Ausschüssen der Politiker ab, lädt die Leerverkaufsdaten der FINRA und die Eigengeschäfte deutscher Führungskräfte von der BaFin und berechnet die Branchen Heatmap.
+
 `index.html`, `style.css` und `app.js` bilden die Webseite. Sie lädt `data/trades.json` direkt im Browser und braucht keinen Server.
 
 `.github/workflows/update.yml` startet den Abruf jeden Tag um 06:17 UTC und committet neue Daten.

@@ -129,7 +129,7 @@ def main():
     cut60 = (today - dt.timedelta(days=60)).isoformat()
     by_t = defaultdict(list)
     for t in ins["trades"]:
-        if t.get("ticker") and t.get("date", "") >= cut60:
+        if t.get("ticker") and t.get("type", "Kauf") == "Kauf" and t.get("date", "") >= cut60:
             by_t[t["ticker"]].append(t)
     for tk, rows in by_t.items():
         c = cands[tk]
@@ -204,6 +204,7 @@ def main():
     # news for the strongest and weakest candidates
     ranked = sorted(rows, key=lambda x: -(pre[x[0]] + cands[x[0]]["tech"]))
     with_news = {x[0] for x in ranked[:45]} | {x[0] for x in ranked[-15:]}
+    shorts = (load("shorts.json") or {}).get("data", {})
     picks = []
     for tk, q, t, flags, closes in rows:
         c = cands[tk]
@@ -212,6 +213,13 @@ def main():
             time.sleep(0.15)
         c["news"], r = model.news_points(items)
         c["reasons"] += r
+        si = shorts.get(tk)
+        if si and si.get("dtc") is not None and (si["dtc"] >= 8 or si.get("change", 0) >= 0.25):
+            dtc = f"{si['dtc']:.1f}".replace(".", ",")
+            txt = f"Leerverkäufer sind stark engagiert. Es bräuchte {dtc} Handelstage, um alle Leerverkaufspositionen einzudecken."
+            if si.get("change", 0) >= 0.25:
+                txt += f" Die Position ist zuletzt um {model.apct(si['change'])} gestiegen."
+            c["reasons"].append((-0.15, txt))
         score = round(c["insider"] + c["inst"] + c["congress"] + c["tech"] + c["news"], 1)
         p0 = close_on(q, c["first"]) if c["first"] else None
         names = [n for n in c["names"] if n]
@@ -225,7 +233,7 @@ def main():
             "since_signal": round(t["price"] / p0 - 1, 4) if p0 else None,
             "tech": {"rsi": round(t["rsi"], 1) if t["rsi"] is not None else None,
                      "macd_hist": round(t["macd"]["hist"], 4) if t["macd"] else None, "flags": flags, "pnf": t["pnf"]},
-            "news": items[:6],
+            "news": items[:6], "short": shorts.get(tk),
             "spark": [round(x, 2) for x in closes[-130::2]],
         })
 

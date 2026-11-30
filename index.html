@@ -25,7 +25,13 @@
 
 <main class="wrap">
   <header class="large-title">
-    <h1 id="title">Kongress</h1>
+    <div class="title-row">
+      <h1 id="title">Kongress</h1>
+      <div class="segmented small" id="ccySeg" role="radiogroup" aria-label="Währung">
+        <button type="button" data-v="USD" aria-pressed="true">$</button>
+        <button type="button" data-v="EUR" aria-pressed="false">€</button>
+      </div>
+    </div>
     <p class="subtitle" id="subtitle">Daten werden geladen</p>
   </header>
 
@@ -63,6 +69,9 @@
       <ol class="list" id="rankList"></ol>
       <h2 class="section-head" id="fewHead">Zu wenige Trades für die Wertung</h2>
       <ol class="list compact" id="fewList"></ol>
+      <h2 class="section-head" id="conflictHead">Mögliche Interessenkonflikte</h2>
+      <ol class="list" id="conflictList"></ol>
+      <p class="footnote">Markiert werden Aktiengeschäfte der letzten 12 Monate in Branchen, die ein Ausschuss des Politikers beaufsichtigt, zum Beispiel Rüstungsaktien bei Mitgliedern des Verteidigungsausschusses. Die Branche stammt aus dem SIC Code der SEC, die Ausschüsse aus dem Projekt unitedstates/congress-legislators. Es zählt die heutige Ausschussbesetzung, frühere Mitgliedschaften fehlen. Eine Markierung ist ein Hinweis und kein Beleg für Fehlverhalten.</p>
       <p class="footnote" id="method"></p>
     </div>
 
@@ -116,21 +125,31 @@
 
   <!-- ============================================================ Insider -->
   <section class="page" id="page-insider" hidden>
-    <div class="summary" id="insSummary"></div>
-    <h2 class="section-head">Mehrere Insider kaufen dieselbe Aktie</h2>
-    <ol class="list" id="clusterList"></ol>
     <div class="controls">
-      <label class="search wide"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><input id="insQ" type="search" placeholder="Firma, Ticker oder Person" autocomplete="off"></label>
+      <div class="segmented" id="insModeSeg" role="radiogroup" aria-label="Ansicht">
+        <button type="button" data-v="buy" aria-pressed="true">USA Käufe</button>
+        <button type="button" data-v="sell" aria-pressed="false">USA Verkäufe</button>
+        <button type="button" data-v="de" aria-pressed="false">Deutschland</button>
+      </div>
+    </div>
+    <div class="summary" id="insSummary"></div>
+    <div id="insClusterBox">
+      <h2 class="section-head">Mehrere Personen kaufen dieselbe Aktie</h2>
+      <ol class="list" id="clusterList"></ol>
+    </div>
+    <div class="controls">
+      <label class="search wide"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><input id="insQ" type="search" placeholder="Firma, Ticker, ISIN oder Person" autocomplete="off"></label>
       <div class="segmented small" id="insMin" role="radiogroup" aria-label="Mindestbetrag">
-        <button type="button" data-v="100000" aria-pressed="true">ab 100 Tsd. $</button>
-        <button type="button" data-v="1000000" aria-pressed="false">ab 1 Mio. $</button>
-        <button type="button" data-v="10000000" aria-pressed="false">ab 10 Mio. $</button>
+        <button type="button" data-v="0" aria-pressed="false">Alle</button>
+        <button type="button" data-v="100000" aria-pressed="true">ab 100 Tsd.</button>
+        <button type="button" data-v="1000000" aria-pressed="false">ab 1 Mio.</button>
+        <button type="button" data-v="10000000" aria-pressed="false">ab 10 Mio.</button>
       </div>
     </div>
     <h2 class="section-head" id="insCount">Insiderkäufe</h2>
     <ol class="list trades" id="insList"></ol>
     <div class="pager"><button type="button" class="pill-btn" id="insMore">Weitere laden</button></div>
-    <p class="footnote">Vorstände, Direktoren und Großaktionäre mit mehr als 10 % müssen jeden Handel innerhalb von zwei Geschäftstagen mit Formular 4 bei der SEC melden. Gezeigt werden nur Käufe über die Börse (Transaktionscode P), weil Verkäufe oft aus privaten Gründen erfolgen. Studien zeigen, dass vor allem ungewöhnliche Käufe und Käufe mehrerer Insider zugleich auf eine bessere Kursentwicklung hindeuten.</p>
+    <p class="footnote" id="insFoot"></p>
   </section>
 
   <!-- ============================================================ Trump -->
@@ -167,6 +186,8 @@
     </div>
     <h2 class="section-head">Marktlage</h2>
     <div class="card prose" id="sigMarket"></div>
+    <h2 class="section-head">Wo gerade gekauft und verkauft wird</h2>
+    <div id="heatBox"></div>
     <h2 class="section-head" id="sigBuyHead">Kaufkandidaten</h2>
     <ol class="list" id="sigBuys"></ol>
     <h2 class="section-head">Vorsicht</h2>

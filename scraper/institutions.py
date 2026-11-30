@@ -18,7 +18,9 @@ import json
 import os
 import re
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.parse
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -79,8 +81,16 @@ def get(session, url, **kw):
     return None
 
 
+_rate_lock = threading.Lock()
+_last_call = [0.0]
+
+
 def sec_get(url):
-    time.sleep(0.12)  # SEC fair access: at most 10 requests per second
+    with _rate_lock:  # SEC fair access: at most 10 requests per second across all threads
+        wait = _last_call[0] + float(os.environ.get("SEC_MIN_INTERVAL", "0.115")) - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _last_call[0] = time.time()
     return get(sec, url)
 
 
@@ -346,8 +356,10 @@ def parse_form4(text: str, path: str):
     cik = path.split("/")[2]
     link = f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc.replace('-', '')}/{acc}-index.html"
     out = []
+    planned = txt(doc, "aff10b5One") in ("1", "true")
     for t in doc.findall("nonDerivativeTable/nonDerivativeTransaction"):
-        if txt(t, "transactionCoding/transactionCode") != "P":
+        code = txt(t, "transactionCoding/transactionCode")
+        if code not in ("P", "S"):
             continue
         try:
             sh = float(txt(t, "transactionAmounts/transactionShares/value") or 0)
@@ -361,6 +373,7 @@ def parse_form4(text: str, path: str):
             "shares": sh, "price": px, "value": round(sh * px, 2),
             "owned_after": float(after) if after.replace(".", "", 1).isdigit() else None,
             "security": txt(t, "securityTitle/value"), "source": link, "acc": acc,
+            "type": "Kauf" if code == "P" else "Verkauf", "planned": planned and code == "S",
         })
     return out
 
@@ -370,10 +383,13 @@ def fetch_insiders():
     done = set(db.get("days", []))
     today = dt.date.today()
     days = [today - dt.timedelta(days=i) for i in range(1, 30)]
+    if os.environ.get("INSIDER_REFETCH"):  # fetch already processed days again, e.g. after a format change
+        done = set()
     days = [d for d in days if d.weekday() < 5 and d.isoformat() not in done]
     # newest days first, a few older ones per run so the history fills up over time
     days = days[:int(os.environ.get("INSIDER_MAX_DAYS", INSIDER_BACKFILL_DAYS))]
-    trades = db["trades"]
+    refetch = {d.isoformat() for d in days}
+    trades = [t for t in db["trades"] if t.get("filed") not in refetch]
     for day in sorted(days):
         paths = daily_index(day)
         if paths is None:
@@ -383,16 +399,19 @@ def fetch_insiders():
             continue
         log(f"Form 4 {day}: {len(paths)} filings")
         found = []
-        for i, p in enumerate(paths, 1):
+
+        def one(p):
             r = sec_get("https://www.sec.gov/Archives/" + p)
-            if r:
-                found += parse_form4(r.text, p)
-            if i % 250 == 0:
-                log(f"  {i}/{len(paths)}")
+            return parse_form4(r.text, p) if r else []
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            for i, res in enumerate(pool.map(one, paths), 1):
+                found += res
+                if i % 250 == 0:
+                    log(f"  {i}/{len(paths)}")
         # one filing can list several purchases on the same day: combine them
         agg = {}
         for t in found:
-            k = (t["acc"], t["date"], t["security"])
+            k = (t["acc"], t["date"], t["security"], t["type"])
             if k in agg:
                 a = agg[k]
                 a["value"] += t["value"]
@@ -406,7 +425,8 @@ def fetch_insiders():
     cutoff = (today - dt.timedelta(days=INSIDER_KEEP_DAYS)).isoformat()
     seen, uniq = set(), []
     for t in sorted(trades, key=lambda t: (t["filed"], t["value"]), reverse=True):
-        k = (t["acc"], t["date"], t["security"])
+        t.setdefault("type", "Kauf")
+        k = (t["acc"], t["date"], t["security"], t["type"])
         if k in seen or t["filed"] < cutoff:
             continue
         seen.add(k)
