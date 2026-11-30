@@ -1,23 +1,12 @@
 #!/usr/bin/env python3
-"""Combine insider purchases, 13F changes of concentrated investors, Congress trades and the
-price trend into one transparent score per stock. Output: data/signals.json.
-
-Weights follow the strength of the published evidence:
-  Insider purchases, especially by several insiders at once   up to 40 points
-    (Lakonishok & Lee 2001, Cohen, Malloy & Pomorski 2012)
-  New or enlarged positions of concentrated investors (13F)   -15 to 30 points
-    (Cohen, Polk & Silli 2010; the 45 day reporting delay weakens it)
-  Congress trades, net buyers minus sellers                    -15 to 20 points
-    (mixed evidence: Ziobrowski et al. 2004 vs. Eggers & Hainmueller 2013)
-  Price trend versus the 200 day average                       -10 to 8 points
-This is a screening tool, not investment advice, and it is not backtested.
-"""
+"""Live recommendations: insider purchases, 13F changes of concentrated investors, Congress trades,
+four technical tools (200 day line, RSI, MACD, Point & Figure) and news headlines combined into
+one transparent score per stock (see model.py). Output: data/signals.json.
+This is a screening tool, not investment advice. The method without news is tested in backtest.py."""
 from __future__ import annotations
 
 import datetime as dt
 import json
-import math
-import re
 import sys
 import time
 from collections import defaultdict
@@ -25,12 +14,11 @@ from pathlib import Path
 
 import requests
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import model  # noqa: E402
+import ta  # noqa: E402
+
 DATA = Path(__file__).resolve().parent.parent / "data"
-CONVICTION = {  # investor key -> weight; index-like and quant books are left out on purpose
-    "berkshire": 1.0, "pershing": 1.0, "appaloosa": 1.0, "duquesne": 1.0, "baupost": 1.0,
-    "thirdpoint": 0.9, "himalaya": 1.0, "scion": 0.8, "bridgewater": 0.4,
-}
-TOP_ROLES = re.compile(r"\b(CEO|CFO|COO|Chief|President|Chair)", re.I)
 s = requests.Session()
 s.headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"
 
@@ -44,28 +32,10 @@ def load(name, default=None):
     return json.loads(p.read_text()) if p.exists() else default
 
 
-def fmt_money(n):
-    if n >= 1e9:
-        return f"{n / 1e9:.1f}".replace(".", ",") + " Mrd. $"
-    if n >= 1e6:
-        return f"{n / 1e6:.1f}".replace(".", ",") + " Mio. $"
-    return f"{round(n / 1e3):,}".replace(",", ".") + " Tsd. $"
-
-
-def apct(x):
-    return f"{abs(x) * 100:.1f} %".replace(".", ",")
-
-
-def pct(x):
-    return f"{'+' if x > 0 else '−' if x < 0 else ''}{abs(x) * 100:.1f} %".replace(".", ",")
-
-
-def quote(symbol):
-    """One year of daily closes plus instrument type from Yahoo Finance."""
+def quote(symbol, rng="2y"):
     for host in ("query1", "query2"):
         try:
-            r = s.get(f"https://{host}.finance.yahoo.com/v8/finance/chart/{symbol}",
-                      params={"range": "1y", "interval": "1d"}, timeout=30)
+            r = s.get(f"https://{host}.finance.yahoo.com/v8/finance/chart/{symbol}", params={"range": rng, "interval": "1d"}, timeout=30)
         except requests.RequestException:
             continue
         if r.status_code == 404:
@@ -77,15 +47,35 @@ def quote(symbol):
         if not res:
             return None
         res = res[0]
-        closes = [c for c in res["indicators"]["quote"][0].get("close") or [] if c]
-        dates = [dt.datetime.fromtimestamp(t, dt.timezone.utc).date().isoformat()
-                 for t, c in zip(res.get("timestamp") or [], res["indicators"]["quote"][0].get("close") or []) if c]
-        if len(closes) < 30:
+        q = res["indicators"]["quote"][0].get("close") or []
+        pairs = [(dt.datetime.fromtimestamp(t, dt.timezone.utc).date().isoformat(), c) for t, c in zip(res.get("timestamp") or [], q) if c]
+        if len(pairs) < 60:
             return None
         meta = res["meta"]
         return {"type": meta.get("instrumentType", ""), "name": meta.get("longName") or meta.get("shortName") or "",
-                "price": meta.get("regularMarketPrice") or closes[-1], "closes": closes, "dates": dates}
+                "price": meta.get("regularMarketPrice") or pairs[-1][1],
+                "dates": [d for d, _ in pairs], "closes": [c for _, c in pairs]}
     return None
+
+
+def news(ticker, days=14):
+    try:
+        r = s.get("https://query1.finance.yahoo.com/v1/finance/search", params={"q": ticker, "newsCount": 12, "quotesCount": 0}, timeout=30)
+        items = r.json().get("news", []) if r.ok else []
+    except (requests.RequestException, ValueError):
+        return []
+    cut = time.time() - days * 86400
+    out = []
+    for n in items:
+        if (n.get("providerPublishTime") or 0) < cut:
+            continue
+        rel = n.get("relatedTickers") or []
+        if rel and ticker not in rel and ticker.replace(".", "-") not in rel:
+            continue
+        out.append({"title": n.get("title", ""), "publisher": n.get("publisher", ""), "link": n.get("link", ""),
+                    "time": dt.datetime.fromtimestamp(n["providerPublishTime"], dt.timezone.utc).isoformat(timespec="minutes"),
+                    "tone": model.headline_tone(n.get("title", ""))})
+    return out
 
 
 def close_on(q, day):
@@ -99,42 +89,42 @@ def market_context():
     m = load("markets.json")
     if not m:
         return None
-    out, lines = [], []
+    out, lines = {}, []
     for x in m["markets"]:
-        h = [c for _, c in x["history"]][-200:]
-        if len(h) < 50:
+        h = [c for _, c in x["history"]]
+        if len(h) < 60:
             continue
-        sma = sum(h) / len(h)
-        above = x["price"] > sma
-        out.append({"name": x["name"], "price": x["price"], "above_200": above,
-                    "dist_200": x["price"] / sma - 1, "change_1m": x.get("change_1m")})
-    by = {o["name"]: o for o in out}
-    spx = by.get("S&P 500")
+        t = ta.technicals(h[-400:] + ([x["price"]] if x["price"] != h[-1] else []))
+        out[x["name"]] = {"dist_200": t["price"] / t["sma200"] - 1, "above_200": t["above_200"], "rsi": t["rsi"],
+                          "macd": "buy" if t["macd"] and t["macd"]["hist"] > 0 else "sell",
+                          "pnf": t["pnf"]["signal"] if t["pnf"] else None, "change_1m": x.get("change_1m")}
+    spx = out.get("S&P 500")
     if spx:
-        if spx["above_200"] and (spx["change_1m"] or 0) > -0.03:
-            lines.append(f"Der S&P 500 notiert {apct(spx['dist_200'])} über seinem 200 Tage Durchschnitt, der langfristige Aufwärtstrend ist intakt.")
-        elif spx["above_200"]:
-            lines.append(f"Der S&P 500 liegt noch über seinem 200 Tage Durchschnitt, hat im letzten Monat aber {apct(spx['change_1m'])} verloren. Neue Käufe eher gestaffelt aufbauen.")
-        else:
-            lines.append(f"Der S&P 500 notiert {apct(spx['dist_200'])} unter seinem 200 Tage Durchschnitt. In solchen Phasen sind Rückschläge häufiger, Einzelkäufe sollten kleiner ausfallen.")
-    gold, btc = by.get("Gold"), by.get("Bitcoin")
-    if gold:
-        lines.append(f"Gold liegt {apct(gold['dist_200'])} {'über' if gold['above_200'] else 'unter'} seinem 200 Tage Durchschnitt.")
-    if btc:
-        lines.append(f"Bitcoin liegt {apct(btc['dist_200'])} {'über' if btc['above_200'] else 'unter'} seinem 200 Tage Durchschnitt.")
+        pos = sum([spx["above_200"], spx["macd"] == "buy", spx["pnf"] == "buy"])
+        state = "positiv" if pos >= 2 else "negativ"
+        lines.append(f"Der S&P 500 liegt {model.apct(spx['dist_200'])} {'über' if spx['above_200'] else 'unter'} seiner 200 Tage Linie, "
+                     f"der RSI steht bei {spx['rsi']:.0f}, der MACD zeigt {'aufwärts' if spx['macd'] == 'buy' else 'abwärts'} und "
+                     f"Point and Figure meldet {'ein Kaufsignal' if spx['pnf'] == 'buy' else 'ein Verkaufssignal' if spx['pnf'] == 'sell' else 'kein Signal'}. "
+                     f"Das technische Gesamtbild des Marktes ist damit {state}.")
+        lines.append("Neue Käufe sollten in diesem Umfeld eher klein und gestaffelt erfolgen." if state == "negativ"
+                     else "In einem intakten Aufwärtstrend haben Kaufsignale einzelner Aktien Rückenwind.")
+    for name in ("Gold", "Bitcoin"):
+        x = out.get(name)
+        if x:
+            lines.append(f"{name} liegt {model.apct(x['dist_200'])} {'über' if x['above_200'] else 'unter'} der 200 Tage Linie.")
     return {"items": out, "text": " ".join(lines)}
 
 
 def main():
     today = dt.date.today()
-    cands = defaultdict(lambda: {"insider": 0.0, "inst": 0.0, "congress": 0.0, "trend": 0.0,
-                                 "reasons": [], "names": [], "first": None, "evidence": []})
+    cands = defaultdict(lambda: {"insider": 0.0, "inst": 0.0, "congress": 0.0, "tech": 0.0, "news": 0.0,
+                                 "reasons": [], "names": [], "first": None})
 
-    def note_date(c, d):
+    def note(c, d):
         if d and (c["first"] is None or d < c["first"]):
             c["first"] = d
 
-    # ------------------------------------------------------------ insider purchases (60 days)
+    # insider purchases of the last 60 days
     ins = load("insiders.json", {"trades": []})
     cut60 = (today - dt.timedelta(days=60)).isoformat()
     by_t = defaultdict(list)
@@ -143,172 +133,115 @@ def main():
             by_t[t["ticker"]].append(t)
     for tk, rows in by_t.items():
         c = cands[tk]
+        c["insider"], r = model.insider_points(rows)
+        c["reasons"] += r
         c["names"].append(rows[0]["issuer"])
-        people = {}
-        for r in rows:
-            w = 0.5 if r["role"] == "Großaktionär >10 %" else 1.0  # funds buying are less informative
-            people[r["owner"]] = max(people.get(r["owner"], 0), w)
-        n_eff = sum(people.values())
-        total = sum(r["value"] for r in rows)
-        base = 10 if n_eff < 1.5 else 22 if n_eff < 2.5 else 30
-        if n_eff < 1:
-            base = 6
-        bonus = min(6, max(0, math.log10(total / 1e5) * 4))
-        top = any(TOP_ROLES.search(r["role"] or "") for r in rows)
-        c["insider"] = min(40, base + bonus + (4 if top else 0))
-        roles = ", ".join(sorted({r["role"] for r in rows if r["role"]}))[:80]
-        first = min(r["date"] for r in rows)
-        c["reasons"].append((c["insider"], f"{len(people)} Insider {'hat' if len(people) == 1 else 'haben'} seit dem {first[8:10]}.{first[5:7]}. "
-                            f"für {fmt_money(total)} über die Börse gekauft ({roles})."))
-        c["evidence"].append({"kind": "Insider", "text": f"{len(rows)} Käufe, {fmt_money(total)}"})
-        for r in rows:
-            note_date(c, r.get("filed") or r["date"])
+        for x in rows:
+            note(c, x.get("filed") or x["date"])
 
-    # ------------------------------------------------------------ 13F of concentrated investors
+    # 13F changes in the latest fresh filings
     inst = load("institutions.json", {"investors": []})
     latest = max((i["period"] for i in inst["investors"]), default="")
-    fresh_cut = (dt.date.fromisoformat(latest) - dt.timedelta(days=100)).isoformat() if latest else ""
-    buyers = defaultdict(list)
+    fresh = (dt.date.fromisoformat(latest) - dt.timedelta(days=100)).isoformat() if latest else ""
+    ev = defaultdict(list)
+    used = []
     for inv in inst["investors"]:
-        w = CONVICTION.get(inv["key"])
-        if not w or inv["period"] < fresh_cut or inv.get("notice_period"):
+        if inv["key"] not in model.CONVICTION or inv["period"] < fresh or inv.get("notice_period"):
             continue
+        used.append(inv["name"])
         for h in inv["holdings"] + inv["exits"]:
-            tk = h.get("ticker")
-            if not tk or h.get("put_call"):
-                continue
-            c = cands[tk]
-            st, ch, wt = h["status"], h.get("change"), h.get("weight") or 0
-            pts = 0
-            if st == "Neu":
-                pts = 12 * w
-                txt = f"{inv['name']} hat die Aktie im {quarter(inv['period'])} neu gekauft, Wert {fmt_money(h['value'])}."
-            elif st == "Aufgestockt" and ch is not None and ch >= 0.2:
-                pts = 8 * w
-                txt = f"{inv['name']} hat die Position im {quarter(inv['period'])} um {apct(ch)} aufgestockt."
-            elif st == "Aufgestockt":
-                pts = 3 * w
-                txt = f"{inv['name']} hat die Position leicht um {apct(ch or 0)} aufgestockt."
-            elif st == "Reduziert" and ch is not None and ch <= -0.25:
-                pts = -6 * w
-                txt = f"{inv['name']} hat die Position um {apct(ch)} verkleinert."
-            elif st == "Verkauft":
-                pts = -8 * w
-                txt = f"{inv['name']} hat die Aktie im {quarter(inv['period'])} komplett verkauft."
-            else:
-                continue
-            if pts > 0 and wt >= 0.03:
-                pts += 3
-                txt = txt + f" Sie macht dort {wt * 100:.1f} % des Portfolios aus.".replace(".", ",", 1)
-            c["inst"] += pts
-            c["reasons"].append((pts, txt))
-            c["names"].append(h["issuer"])
-            if pts > 0:
-                buyers[tk].append(inv["name"])
-                note_date(c, inv["filed"])
-            c["evidence"].append({"kind": "13F", "text": f"{inv['name']}: {st}"})
-    for tk, names in buyers.items():
-        if len(set(names)) >= 2:
-            cands[tk]["inst"] += 6
-            cands[tk]["reasons"].append((6, f"{len(set(names))} der beobachteten Investoren kaufen gleichzeitig."))
-    for c in cands.values():
-        c["inst"] = max(-15, min(30, c["inst"]))
+            if h.get("ticker") and not h.get("put_call"):
+                ev[h["ticker"]].append({"investor": inv["name"], "key": inv["key"], "status": h["status"], "change": h.get("change"),
+                                        "weight": h.get("weight"), "value": h["value"], "period": inv["period"], "filed": inv["filed"]})
+                cands[h["ticker"]]["names"].append(h["issuer"])
+    for tk, events in ev.items():
+        c = cands[tk]
+        c["inst"], r = model.inst_points(events)
+        c["reasons"] += r
+        if c["inst"] > 0:
+            note(c, min(e["filed"] for e in events))
 
-    # ------------------------------------------------------------ Congress (filed in the last 90 days)
+    # Congress trades filed in the last 90 days
     trades = load("trades.json", {"trades": []})["trades"]
-    perf = {m["member"]: m for m in (load("performance.json", {"members": []}) or {"members": []})["members"]}
+    perf = {m["member"]: m for m in (load("performance.json") or {"members": []})["members"]}
     cut90 = (today - dt.timedelta(days=90)).isoformat()
-    cong = defaultdict(lambda: {"buy": set(), "sell": set(), "good": set(), "vol": 0.0})
+    cong = defaultdict(lambda: {"buy": set(), "sell": set(), "good": set()})
     for t in trades:
         if not t.get("ticker") or (t.get("filed") or "") < cut90 or t.get("asset_type") not in ("ST", "Stock"):
             continue
         g = cong[t["ticker"]]
-        mid = ((t.get("amount_min") or 0) + (t.get("amount_max") or t.get("amount_min") or 0)) / 2
         if t["type"] == "Kauf":
             g["buy"].add(t["member"])
-            g["vol"] += mid
             m = perf.get(t["member"])
             if m and m["ranked"] and m["avg_excess"] > 0:
                 g["good"].add(t["member"])
-            note_date(cands[t["ticker"]], t["filed"])
+            note(cands[t["ticker"]], t["filed"])
         elif t["type"] in ("Verkauf", "Teilverkauf"):
             g["sell"].add(t["member"])
-        cands[t["ticker"]]["names"].append(t["asset"])
     for tk, g in cong.items():
         c = cands[tk]
-        b, sl = len(g["buy"]), len(g["sell"] - g["buy"])
-        c["congress"] = max(-15, min(20, 5 * b - 4 * sl + 3 * len(g["good"])))
-        if b:
-            who = ", ".join(sorted(g["buy"])[:3]) + (" und weitere" if b > 3 else "")
-            extra = f" Darunter {len(g['good'])} mit überdurchschnittlicher Trefferbilanz." if g["good"] else ""
-            c["reasons"].append((5 * b, f"{b} Kongressmitglied{'er' if b > 1 else ''} ({who}) {'haben' if b > 1 else 'hat'} in den letzten 90 Tagen gekauft.{extra}"))
-        if sl:
-            c["reasons"].append((-4 * sl, f"{sl} Kongressmitglied{'er' if sl > 1 else ''} {'haben' if sl > 1 else 'hat'} in den letzten 90 Tagen verkauft."))
+        c["congress"], r = model.congress_points(g["buy"], g["sell"], g["good"])
+        c["reasons"] += r
 
-    # ------------------------------------------------------------ price trend for promising and weak names
+    # prices and technical analysis for promising and weak names
     pre = {tk: c["insider"] + c["inst"] + c["congress"] for tk, c in cands.items()}
-    check = [tk for tk, v in sorted(pre.items(), key=lambda kv: -kv[1]) if v >= 12][:220] + \
-            [tk for tk, v in sorted(pre.items(), key=lambda kv: kv[1]) if v <= -10][:60]
+    check = [tk for tk, v in sorted(pre.items(), key=lambda kv: -kv[1]) if v >= 10][:240] + \
+            [tk for tk, v in sorted(pre.items(), key=lambda kv: kv[1]) if v <= -8][:60]
     log(f"candidates: {len(cands)}, price checks: {len(check)}")
-    picks = []
+    rows = []
     for tk in dict.fromkeys(check):
-        sym = tk.strip().upper().replace(".", "-")
-        q = quote(sym)
+        q = quote(tk.strip().upper().replace(".", "-"))
         time.sleep(0.12)
         if not q or q["type"] not in ("EQUITY", "") or q["price"] < 2:
-            continue  # ETFs, funds, penny stocks and unknown symbols are skipped
+            continue
         c = cands[tk]
-        closes = q["closes"]
-        sma200 = sum(closes[-200:]) / len(closes[-200:])
-        above = q["price"] > sma200
-        r3m = q["price"] / closes[-63] - 1 if len(closes) > 63 else None
-        trend = 5 if above else -5
-        if r3m is not None and r3m > 0.4:
-            trend -= 3
-            c["reasons"].append((-0.5, f"Die Aktie ist in drei Monaten schon um {apct(r3m)} gestiegen, ein Teil des Signals ist womöglich eingepreist."))
-        elif r3m is not None and r3m < -0.3:
-            trend -= 3
-            c["reasons"].append((-0.6, f"Die Aktie hat in drei Monaten {apct(r3m)} verloren, der Abwärtstrend ist noch nicht gebrochen."))
-        if above and (r3m or 0) > 0:
-            trend += 3
-        c["trend"] = max(-10, min(8, trend))
-        c["reasons"].append((0.1 if above else -0.1, f"Der Kurs liegt {apct(q['price'] / sma200 - 1)} {'über' if above else 'unter'} dem 200 Tage Durchschnitt."))
+        closes = q["closes"] + ([q["price"]] if abs(q["price"] - q["closes"][-1]) > 1e-9 else [])
+        t = ta.technicals(closes)
+        c["tech"], r, flags = model.tech_points(t)
+        c["reasons"] += r
+        rows.append((tk, q, t, flags, closes))
+
+    # news for the strongest and weakest candidates
+    ranked = sorted(rows, key=lambda x: -(pre[x[0]] + cands[x[0]]["tech"]))
+    with_news = {x[0] for x in ranked[:45]} | {x[0] for x in ranked[-15:]}
+    picks = []
+    for tk, q, t, flags, closes in rows:
+        c = cands[tk]
+        items = news(tk) if tk in with_news else []
+        if tk in with_news:
+            time.sleep(0.15)
+        c["news"], r = model.news_points(items)
+        c["reasons"] += r
+        score = round(c["insider"] + c["inst"] + c["congress"] + c["tech"] + c["news"], 1)
         p0 = close_on(q, c["first"]) if c["first"] else None
-        score = round(c["insider"] + c["inst"] + c["congress"] + c["trend"], 1)
         names = [n for n in c["names"] if n]
+        reasons = sorted(c["reasons"], key=lambda x: -x[0] if score >= 0 else x[0])
         picks.append({
             "ticker": tk, "name": q["name"] or (names[0] if names else tk), "score": score,
-            "components": {k: round(c[k], 1) for k in ("insider", "inst", "congress", "trend")},
-            "reasons": list(dict.fromkeys(t for _, t in sorted(c["reasons"], key=lambda r: -r[0] if score >= 0 else r[0]))), "price": q["price"],
-            "change_3m": round(r3m, 4) if r3m is not None else None, "above_200": above,
-            "dist_200": round(q["price"] / sma200 - 1, 4), "first_signal": c["first"],
-            "since_signal": round(q["price"] / p0 - 1, 4) if p0 else None,
+            "components": {k: round(c[k], 1) for k in ("insider", "inst", "congress", "tech", "news")},
+            "reasons": list(dict.fromkeys(x[1] for x in reasons)), "price": t["price"],
+            "change_3m": round(t["r3m"], 4) if t["r3m"] is not None else None, "above_200": t["above_200"],
+            "dist_200": round(t["price"] / t["sma200"] - 1, 4), "first_signal": c["first"],
+            "since_signal": round(t["price"] / p0 - 1, 4) if p0 else None,
+            "tech": {"rsi": round(t["rsi"], 1) if t["rsi"] is not None else None,
+                     "macd_hist": round(t["macd"]["hist"], 4) if t["macd"] else None, "flags": flags, "pnf": t["pnf"]},
+            "news": items[:6],
             "spark": [round(x, 2) for x in closes[-130::2]],
         })
 
-    def rating(sc):
-        return "Starkes Kaufsignal" if sc >= 45 else "Kaufsignal" if sc >= 30 else "Beobachten" if sc >= 18 else None
-
-    buys = sorted([p for p in picks if rating(p["score"]) and p["components"]["insider"] + p["components"]["inst"] + p["components"]["congress"] > 0],
+    buys = sorted([p for p in picks if model.rating(p["score"]) and
+                   p["components"]["insider"] + p["components"]["inst"] + p["components"]["congress"] > 0],
                   key=lambda p: -p["score"])[:25]
     for p in buys:
-        p["rating"] = rating(p["score"])
+        p["rating"] = model.rating(p["score"])
     warns = sorted([p for p in picks if p["score"] <= -12], key=lambda p: p["score"])[:12]
     for p in warns:
         p["rating"] = "Vorsicht"
-    out = {
-        "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "market": market_context(), "buys": buys, "warnings": warns,
-        "inputs": {"insider_since": cut60, "congress_since": cut90, "f13_period": latest,
-                   "investors": [i["name"] for i in inst["investors"] if i["key"] in CONVICTION and i["period"] >= fresh_cut and not i.get("notice_period")]},
-    }
+    out = {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "market": market_context(),
+           "buys": buys, "warnings": warns,
+           "inputs": {"insider_since": cut60, "congress_since": cut90, "f13_period": latest, "investors": used}}
     (DATA / "signals.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
     log(f"buys: {len(buys)}, warnings: {len(warns)}")
-
-
-def quarter(period):
-    d = dt.date.fromisoformat(period)
-    return f"{(d.month - 1) // 3 + 1}. Quartal {d.year}"
 
 
 if __name__ == "__main__":

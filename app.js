@@ -196,7 +196,7 @@
     insider: () => getJSON("data/insiders.json").then(initInsider),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => getJSON("data/markets.json").then(initMarkets),
-    empfehlungen: () => getJSON("data/signals.json").then(initSignals),
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json")]).then(([a, b]) => { initSignals(a); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
   const updatedText = (iso, extra = "") => {
@@ -637,7 +637,29 @@
 
   // ================================================================ EMPFEHLUNGEN
   const RATING_CLS = { "Starkes Kaufsignal": "add", Kaufsignal: "new", Beobachten: "same", Vorsicht: "out" };
-  const COMP = [["insider", "Insider", 40], ["inst", "Investoren", 30], ["congress", "Kongress", 20], ["trend", "Trend", 8]];
+  const COMP = [["insider", "Insider", 40], ["inst", "Investoren", 30], ["congress", "Kongress", 20], ["tech", "Technik", 12], ["news", "Nachrichten", 6]];
+  const FLAG = { buy: ["Kauf", "add"], sell: ["Verkauf", "out"], neutral: ["Neutral", "same"] };
+  function pnfChart(p) {
+    if (!p || !p.columns || !p.columns.length) return `<p class="empty">Zu wenige Kursbewegungen für ein Point and Figure Diagramm.</p>`;
+    const cols = p.columns, lo = Math.min(...cols.map((c) => c.lo)), hi = Math.max(...cols.map((c) => c.hi));
+    const rows = hi - lo + 1, cell = 14, W = cols.length * cell + 52, H = Math.min(rows, 60) * cell + 8;
+    const scale = Math.min(1, 60 / rows);
+    const ch = cell * scale;
+    let g = "";
+    cols.forEach((c, i) => {
+      for (let b = c.lo; b <= c.hi; b++) {
+        const x = i * cell + cell / 2 + 4, y = (hi - b) * ch + ch / 2 + 4, r = Math.max(2.5, ch * 0.36);
+        g += c.d === "X"
+          ? `<path d="M${x - r},${y - r}L${x + r},${y + r}M${x + r},${y - r}L${x - r},${y + r}" stroke="var(--green-dot)" stroke-width="1.6"/>`
+          : `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="var(--red-dot)" stroke-width="1.6"/>`;
+      }
+    });
+    const price = (b) => Math.exp(b * Math.log(1 + p.box_pct));
+    const lab = (b, y) => `<text x="${cols.length * cell + 10}" y="${y}">${nf2.format(price(b))}</text>`;
+    g += lab(hi, 14) + lab(lo, rows * ch + 2);
+    return `<svg viewBox="0 0 ${W} ${rows * ch + 8}" class="pnf" role="img" aria-label="Point and Figure Diagramm">${g}</svg>
+      <p class="footnote" style="margin:6px 4px 0">Kästchengröße ${nf0.format(p.box_pct * 100)} %, Umkehr nach ${p.reversal} Kästchen. X steht für steigende, O für fallende Kurse. Letztes Signal: ${p.signal === "buy" ? "Kauf (Double Top Breakout)" : p.signal === "sell" ? "Verkauf (Double Bottom Breakdown)" : "keins"}${p.signal_age != null ? `, vor ${p.signal_age} Handelstagen` : ""}.</p>`;
+  }
   function sigSpark(p) {
     const s = p.spark || [];
     if (s.length < 2) return "";
@@ -667,6 +689,49 @@
     $("sigBuys").innerHTML = d.buys.length ? d.buys.map(sigRow).join("") : `<li class="empty">Derzeit erreicht keine Aktie genug Punkte.</li>`;
     $("sigWarn").innerHTML = d.warnings.length ? d.warnings.map(sigRow).join("") : `<li class="empty">Derzeit keine auffälligen Verkaufssignale.</li>`;
   }
+
+  function initBacktest(b) {
+    if (!b || !b.curve || !b.curve.length) { $("btBox").innerHTML = `<p class="empty">Der Backtest wird beim nächsten monatlichen Lauf erstellt.</p>`; return; }
+    const last = b.curve[b.curve.length - 1];
+    const beat = last.model > last.spy;
+    const bk = Object.fromEntries(b.buckets.map((x) => [x.name.split(" (")[0], x.m3]));
+    const ordered = bk["Starkes Kaufsignal"] && bk["Kaufsignal"] && bk["Vorsicht"] && bk["Starkes Kaufsignal"].excess > bk["Kaufsignal"].excess && bk["Kaufsignal"].excess > bk["Vorsicht"].excess;
+    $("sigVerdict").textContent = beat
+      ? `Im Test an historischen Daten hat das Modell den S&P 500 seit ${fmtDate(b.period[0])} geschlagen (${pct(last.model - 1)} gegenüber ${pct(last.spy - 1)}), das ist aber kein Beweis für die Zukunft.`
+      : `Im Test an historischen Daten hat das Modell den S&P 500 seit ${fmtDate(b.period[0])} nicht geschlagen (${pct(last.model - 1)} gegenüber ${pct(last.spy - 1)}). Die Details stehen unten.`;
+    const verdict = `<div class="card note-card ${beat && ordered ? "" : "warn"}"><p><b>${beat ? "Das Modell lag im Test vor dem Markt." : "Das Modell hat im Test schlechter abgeschnitten als der Markt."}</b> ${ordered
+      ? "Aktien mit mehr Punkten haben sich im Schnitt besser entwickelt als Aktien mit weniger Punkten, die Rangfolge funktioniert also grundsätzlich."
+      : "Aktien mit vielen Punkten haben sich im Schnitt nicht besser entwickelt als Aktien mit wenigen Punkten oder sogar als die Warnliste. Die Punktzahl hatte in diesem Zeitraum also keine verlässliche Vorhersagekraft."} ${(() => {
+        const t = Object.fromEntries(b.tools.map((x) => [x.name, x.m3]));
+        const a = t["200 Tage Linie: darüber"], z = t["200 Tage Linie: darunter"];
+        return a && z && a.excess > z.excess ? `Am meisten geholfen hat die 200 Tage Linie, Aktien darüber lagen nach drei Monaten im Schnitt ${pct(a.excess - z.excess)} vor Aktien darunter.` : "";
+      })()}</p></div>`;
+    const fmtM = (m) => m ? `<span class="${cls(m.excess)}">${pct(m.excess)}</span>` : "–";
+    const row = (r) => `<tr><th scope="row">${esc(r.name)}</th><td>${r.m1 ? nf0.format(r.m1.n) : "–"}</td><td>${r.m1 ? pct(r.m1.avg) : "–"}</td><td>${fmtM(r.m1)}</td><td>${r.m1 ? nf0.format(r.m1.hit * 100) + " %" : "–"}</td><td>${fmtM(r.m3)}</td><td>${r.m3 ? nf0.format(r.m3.hit * 100) + " %" : "–"}</td></tr>`;
+    const head = `<thead><tr><th></th><th>Fälle</th><th>Ø 1 Monat</th><th>vs. S&amp;P 1M</th><th>Treffer 1M</th><th>vs. S&amp;P 3M</th><th>Treffer 3M</th></tr></thead>`;
+    // equity curve
+    const W = 640, H = 220, L = 46, R = 12, T = 12, B = 26, n = b.curve.length;
+    const vals = b.curve.flatMap((c) => [c.model, c.spy]).concat([1]);
+    const lo = Math.min(...vals) * 0.97, hi = Math.max(...vals) * 1.03;
+    const sx = (i) => L + (n > 1 ? (i / (n - 1)) : 0) * (W - L - R), sy = (v) => T + ((hi - v) / (hi - lo)) * (H - T - B);
+    const path = (k) => b.curve.map((c, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)},${sy(c[k]).toFixed(1)}`).join("");
+    let grid = "";
+    for (let k = 0; k <= 3; k++) { const v = lo + ((hi - lo) * k) / 3, y = sy(v).toFixed(1); grid += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${(+y + 4).toFixed(1)}" text-anchor="end">${pct(v - 1)}</text>`; }
+    [0, Math.floor((n - 1) / 2), n - 1].forEach((i, j) => { grid += `<text x="${sx(i).toFixed(1)}" y="${H - 6}" text-anchor="${j === 0 ? "start" : j === 2 ? "end" : "middle"}">${new Date(b.curve[i].day + "T00:00:00").toLocaleDateString("de-DE", { month: "short", year: "2-digit" })}</text>`; });
+    $("btBox").innerHTML = verdict + `
+      <div class="summary">
+        <div class="tile"><div class="k">Modellportfolio</div><div class="v ${cls(last.model - 1)}">${pct(last.model - 1)}</div><div class="s">Top 10 ab 30 Punkten, monatlich neu</div></div>
+        <div class="tile"><div class="k">S&amp;P 500 im selben Zeitraum</div><div class="v ${cls(last.spy - 1)}">${pct(last.spy - 1)}</div><div class="s">${fmtDate(b.period[0])} bis ${fmtDate(last.day)}</div></div>
+        <div class="tile"><div class="k">Datenbasis</div><div class="v">${nf0.format(b.observations)}</div><div class="s">bewertete Fälle aus ${nf0.format(b.insider_rows)} Insiderkäufen</div></div></div>
+      <div class="card chart-card" style="margin-top:10px"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wertentwicklung Modell gegen S&P 500">${grid}
+        <path d="${path("spy")}" fill="none" stroke="var(--label-2)" stroke-width="1.8" stroke-dasharray="5 4"/><path d="${path("model")}" fill="none" stroke="var(--blue)" stroke-width="2.4" stroke-linejoin="round"/></svg>
+        <div class="legend"><span><i style="background:var(--blue)"></i>Modell</span><span><i style="background:var(--label-2)"></i>S&amp;P 500</span><span>Startwert 100 %, ohne Kosten</span></div></div>
+      <h3 class="section-head">Ergebnis nach Punktzahl</h3>
+      <div class="card table-card"><table class="bt">${head}<tbody>${b.buckets.map(row).join("")}</tbody></table></div>
+      <h3 class="section-head">Ergebnis je Signal und Analysetool</h3>
+      <div class="card table-card"><table class="bt">${head}<tbody>${b.tools.map(row).join("")}</tbody></table></div>
+      <p class="footnote">Getestet wurde zu jedem Monatsanfang seit ${fmtDate(b.period[0])} mit genau den Daten, die an diesem Tag öffentlich waren. „vs. S&amp;P“ ist die durchschnittliche Mehrrendite gegenüber dem S&amp;P 500 ETF über 21 beziehungsweise 63 Handelstage, „Treffer“ der Anteil der Fälle, die den Index geschlagen haben. Nicht enthalten sind Nachrichten, weil es keine historischen Schlagzeilen gibt, Handelskosten und Steuern. Aktien, die inzwischen von der Börse verschwunden sind, fehlen, das schönt die Ergebnisse etwas. Der Zeitraum ist mit knapp zwei Jahren kurz, die Zahlen sind deshalb statistisch unsicher.</p>`;
+  }
   function openSignal(tk) {
     const p = [...S.sig.buys, ...S.sig.warnings].find((x) => x.ticker === tk);
     if (!p) return;
@@ -682,6 +747,14 @@
         <div class="metric"><div class="k">200 Tage Linie</div><div class="v ${cls(p.dist_200)}">${pct(p.dist_200)}</div><div class="s">${p.above_200 ? "darüber" : "darunter"}</div></div>
         <div class="metric"><div class="k">Seit dem Signal</div><div class="v ${cls(p.since_signal)}">${pct(p.since_signal)}</div><div class="s">${p.first_signal ? "bekannt seit " + fmtDate(p.first_signal) : "–"}</div></div></div>
         <h3 class="section-head">Punkte nach Quelle</h3><div class="card comps">${bars}</div>
+        ${p.tech ? `<h3 class="section-head">Technische Analyse</h3><div class="tech-grid">
+          <div class="metric"><div class="k">200 Tage Linie</div><div class="v sm"><span class="pill ${FLAG[p.tech.flags.sma200 || "neutral"][1]}">${FLAG[p.tech.flags.sma200 || "neutral"][0]}</span></div><div class="s">${pct(p.dist_200)} Abstand</div></div>
+          <div class="metric"><div class="k">RSI 14</div><div class="v sm"><span class="pill ${FLAG[p.tech.flags.rsi || "neutral"][1]}">${FLAG[p.tech.flags.rsi || "neutral"][0]}</span></div><div class="s">Wert ${p.tech.rsi == null ? "–" : nf0.format(p.tech.rsi)}</div></div>
+          <div class="metric"><div class="k">MACD 12/26/9</div><div class="v sm"><span class="pill ${FLAG[p.tech.flags.macd || "neutral"][1]}">${FLAG[p.tech.flags.macd || "neutral"][0]}</span></div><div class="s">Histogramm ${p.tech.macd_hist == null ? "–" : nf2.format(p.tech.macd_hist)}</div></div>
+          <div class="metric"><div class="k">Point and Figure</div><div class="v sm"><span class="pill ${FLAG[p.tech.flags.pnf || "neutral"][1]}">${FLAG[p.tech.flags.pnf || "neutral"][0]}</span></div><div class="s">${p.tech.pnf && p.tech.pnf.current ? "aktuell " + p.tech.pnf.current + " Säule" : "kein Signal"}</div></div></div>
+          <div class="card chart-card pnf-card">${pnfChart(p.tech.pnf)}</div>` : ""}
+        <h3 class="section-head">Nachrichten der letzten 14 Tage</h3>
+        <ol class="list trades">${(p.news || []).length ? p.news.map((n) => `<li class="trow"><div class="top"><span class="pill ${n.tone > 0 ? "add" : n.tone < 0 ? "out" : "same"}">${n.tone > 0 ? "positiv" : n.tone < 0 ? "negativ" : "neutral"}</span><a class="asset wrap2" style="color:var(--label);font-size:.9375rem" href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a></div><div class="sub">${esc(n.publisher)} · ${new Date(n.time).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} Uhr</div></li>`).join("") : `<li class="empty">Keine aktuellen Schlagzeilen gefunden.</li>`}</ol>
         <h3 class="section-head">Begründung</h3><ol class="list reasons">${p.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ol>
         <p class="footnote">Keine Anlageberatung. <a href="https://finance.yahoo.com/quote/${encodeURIComponent(tk.replace(".", "-"))}" target="_blank" rel="noopener">Kurs und Kennzahlen bei Yahoo Finance</a></p>`,
     });

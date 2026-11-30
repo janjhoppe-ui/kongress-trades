@@ -163,7 +163,7 @@
   <!-- ============================================================ Empfehlungen -->
   <section class="page" id="page-empfehlungen" hidden>
     <div class="card note-card warn">
-      <p><b>Keine Anlageberatung.</b> Die Liste entsteht automatisch aus einem Punktesystem, das Insiderkäufe, Käufe großer Investoren, Kongresstrades und den Kurstrend zusammenzählt. Sie berücksichtigt weder Bewertung noch Bilanz noch deine persönliche Lage und ist nicht an historischen Daten getestet. Nutze sie als Ausgangspunkt für eigene Recherche.</p>
+      <p><b>Keine Anlageberatung.</b> Die Liste entsteht automatisch aus einem Punktesystem, das Insiderkäufe, Käufe großer Investoren, Kongresstrades und den Kurstrend zusammenzählt. Sie berücksichtigt weder Bewertung noch Bilanz noch deine persönliche Lage. <span id="sigVerdict"></span> Nutze sie höchstens als Ausgangspunkt für eigene Recherche.</p>
     </div>
     <h2 class="section-head">Marktlage</h2>
     <div class="card prose" id="sigMarket"></div>
@@ -171,12 +171,15 @@
     <ol class="list" id="sigBuys"></ol>
     <h2 class="section-head">Vorsicht</h2>
     <ol class="list" id="sigWarn"></ol>
+    <h2 class="section-head">Test an historischen Daten</h2>
+    <div id="btBox"></div>
     <h2 class="section-head">So entsteht die Bewertung</h2>
     <div class="card prose" id="sigMethod">
       <p><b>Insiderkäufe, bis 40 Punkte.</b> Käufe von Vorständen und Direktoren über die Börse in den letzten 60 Tagen. Ein Käufer bringt 10 Punkte, zwei 22 und drei oder mehr 30. Dazu kommen bis zu 6 Punkte für das Volumen und 4 Punkte, wenn ein CEO, CFO oder Chairman kauft. Großaktionäre zählen nur halb. Für dieses Signal ist die Wirkung am besten belegt (Lakonishok und Lee 2001, Cohen, Malloy und Pomorski 2012).</p>
       <p><b>Große Investoren, von minus 15 bis 30 Punkte.</b> Neue oder deutlich aufgestockte Positionen von Investoren mit konzentrierten Portfolios laut 13F, also Berkshire, Appaloosa, Duquesne, Baupost, Third Point, Himalaya, Pershing und Scion, Bridgewater mit geringerem Gewicht. Komplettverkäufe und starke Reduzierungen geben Abzug. JPMorgan und Renaissance fließen nicht ein, weil ihre Bestände eher Kundengeld und Quantmodelle abbilden. Die Daten sind bis zu 45 Tage alt.</p>
       <p><b>Kongress, von minus 15 bis 20 Punkte.</b> Fünf Punkte je Mitglied, das in den letzten 90 Tagen gekauft hat, vier Punkte Abzug je Verkäufer und drei Zusatzpunkte für Käufer mit überdurchschnittlicher Trefferbilanz. Die Forschung findet hier nur einen schwachen oder gar keinen Vorsprung, deshalb ist das Gewicht gering.</p>
-      <p><b>Trend, von minus 10 bis 8 Punkte.</b> Plus, wenn der Kurs über dem 200 Tage Durchschnitt liegt, Minus darunter. Abzug, wenn die Aktie in drei Monaten schon über 40 % gestiegen oder über 30 % gefallen ist. ETFs, Fonds und Aktien unter 2 Dollar werden ausgeschlossen.</p>
+      <p><b>Technische Analyse, von minus 12 bis 12 Punkte.</b> Vier verbreitete Werkzeuge fließen ein. Die 200 Tage Linie bringt 3 Punkte, wenn der Kurs darüber liegt, und einen weiteren, wenn auch die 50 Tage Linie darüber liegt (Golden Cross). Darunter gibt es 3 Punkte Abzug. Der RSI über 14 Tage gibt 2 Punkte unter 30 (überverkauft) und 2 Punkte Abzug über 70 (überkauft). Der MACD mit 12, 26 und 9 Tagen gibt 2 Punkte, wenn er über seiner Signallinie liegt, sonst 2 Punkte Abzug. Point and Figure mit 2 % Kästchen und Umkehr nach 3 Kästchen gibt 3 Punkte für ein Double Top Kaufsignal und 3 Punkte Abzug für ein Double Bottom Verkaufssignal. Wer in drei Monaten schon über 40 % gestiegen oder über 30 % gefallen ist, verliert 2 Punkte. ETFs, Fonds und Aktien unter 2 Dollar werden ausgeschlossen.</p>
+      <p><b>Nachrichten, von minus 6 bis 4 Punkte.</b> Die Schlagzeilen der letzten 14 Tage von Yahoo Finance werden mit einer Wortliste nach dem Vorbild von Loughran und McDonald (2011) als positiv oder negativ eingestuft. Warnwörter wie Klage, Ermittlung, Betrug, Insolvenz oder Kapitalerhöhung geben zusätzlich 3 Punkte Abzug. Diese Methode ist grob und erkennt Ironie oder Zusammenhänge nicht.</p>
       <p>Ab 45 Punkten gilt eine Aktie als starkes Kaufsignal, ab 30 als Kaufsignal und ab 18 als Kandidat zum Beobachten. Unter minus 12 Punkten erscheint sie unter Vorsicht.</p>
     </div>
   </section>
