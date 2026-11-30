@@ -497,6 +497,7 @@ def parse_278t(text: str):
         except ValueError:
             date = None
         lo, hi, label = clean_amount(a.group(0))
+        desc = re.sub(r"[\ufffd\x00-\x1f]", "", desc)
         out.append({"asset": desc.strip(" -–•"), "type": typ, "date": date,
                     "amount_min": lo, "amount_max": hi, "amount": label})
     return out
