@@ -1,0 +1,30 @@
+# Kongress Trades
+
+Statische Webseite, die die Wertpapiergeschäfte von Mitgliedern des US Kongresses anzeigt. Die Daten stammen aus den offiziellen Periodic Transaction Reports nach dem STOCK Act und werden jeden Tag automatisch über GitHub Actions aktualisiert.
+
+## Aufbau
+
+`scraper/fetch.py` lädt neue Meldungen vom House Clerk (PDF) und vom Senate eFD (HTML), wertet sie aus und schreibt sie nach `data/trades.json`. Bereits verarbeitete Meldungen stehen in `data/state.json` und werden beim nächsten Lauf übersprungen.
+
+`index.html`, `style.css` und `app.js` bilden die Webseite. Sie lädt `data/trades.json` direkt im Browser und braucht keinen Server.
+
+`.github/workflows/update.yml` startet den Abruf jeden Tag um 06:17 UTC und committet neue Daten.
+
+## Einrichtung auf GitHub
+
+1. Repository auf GitHub anlegen und diesen Ordner hochladen.
+2. Unter Settings, Pages als Quelle „Deploy from a branch“ mit dem Branch `main` und dem Ordner `/ (root)` wählen.
+3. Unter Settings, Actions, General bei „Workflow permissions“ die Option „Read and write permissions“ aktivieren.
+4. Unter Actions den Workflow „Daten aktualisieren“ einmal von Hand starten, um alles zu prüfen.
+
+## Hinweise
+
+Das Senatsportal verlangt die Bestätigung, dass die Daten nicht für rechtswidrige oder kommerzielle Zwecke außer Nachrichten und nicht für Spendenaufrufe genutzt werden. Das Skript gibt diese Bestätigung beim Abruf automatisch ab. Handschriftliche Papiermeldungen werden nicht ausgewertet, sondern nur verlinkt. Die automatische Auswertung kann Fehler enthalten. Maßgeblich ist das verlinkte Originaldokument.
+
+Lokal testen:
+
+```bash
+pip install -r scraper/requirements.txt
+python scraper/fetch.py
+python -m http.server 8000
+```

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kongress Trades</title>
+<meta name="description" content="Aktienhandel von Mitgliedern des US Kongresses, täglich aus den offiziellen Offenlegungen aktualisiert.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>Kongress Trades</h1>
+      <p class="sub">Wertpapiergeschäfte von Abgeordneten und Senatoren der USA nach dem STOCK Act</p>
+    </div>
+    <div class="updated" id="updated">Lade Daten …</div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="stats" id="stats" aria-label="Kennzahlen"></section>
+
+  <section class="quick" aria-label="Schnellauswahl">
+    <span class="quick-label">Schnellauswahl</span>
+    <div id="quick" class="chips"></div>
+  </section>
+
+  <section class="panel filters" aria-label="Filter">
+    <input id="q" type="search" placeholder="Name, Ticker oder Wertpapier suchen" autocomplete="off">
+    <select id="chamber"><option value="">Beide Kammern</option><option value="House">Repräsentantenhaus</option><option value="Senate">Senat</option></select>
+    <select id="party"><option value="">Alle Parteien</option><option value="Democrat">Demokraten</option><option value="Republican">Republikaner</option><option value="Independent">Unabhängige</option></select>
+    <select id="type"><option value="">Alle Arten</option><option value="Kauf">Kauf</option><option value="Verkauf*">Verkauf</option><option value="Tausch">Tausch</option></select>
+    <select id="period"><option value="30">Letzte 30 Tage</option><option value="90" selected>Letzte 90 Tage</option><option value="365">Letztes Jahr</option><option value="0">Gesamter Zeitraum</option></select>
+    <label class="check"><input id="tickerOnly" type="checkbox" checked> Nur Aktien mit Ticker</label>
+    <button id="reset" class="ghost" type="button">Zurücksetzen</button>
+  </section>
+
+  <div class="layout">
+    <section class="panel table-panel">
+      <div class="table-head">
+        <h2 id="count">Transaktionen</h2>
+        <div class="sort">
+          <label for="sort">Sortierung</label>
+          <select id="sort">
+            <option value="filed">Neueste Meldung</option>
+            <option value="date">Neuester Handel</option>
+            <option value="amount">Höchster Betrag</option>
+            <option value="delay">Längster Meldeverzug</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Politiker</th>
+              <th>Wertpapier</th>
+              <th>Art</th>
+              <th class="num">Betrag</th>
+              <th>Handel</th>
+              <th>Gemeldet</th>
+              <th>Inhaber</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <button id="prev" class="ghost" type="button">Zurück</button>
+        <span id="pageinfo"></span>
+        <button id="next" class="ghost" type="button">Weiter</button>
+      </div>
+    </section>
+
+    <aside class="side">
+      <section class="panel">
+        <h2>Meistgehandelte Ticker</h2>
+        <p class="hint">Anzahl der Transaktionen im gewählten Filter</p>
+        <ol id="topTickers" class="bars"></ol>
+      </section>
+      <section class="panel">
+        <h2>Aktivste Politiker</h2>
+        <p class="hint">Geschätztes Volumen nach Mittelwert der Betragsspanne</p>
+        <ol id="topMembers" class="bars"></ol>
+      </section>
+    </aside>
+  </div>
+
+  <section class="panel note">
+    <h2>Über die Daten</h2>
+    <p>Mitglieder des Kongresses müssen nach dem STOCK Act jedes Wertpapiergeschäft über 1.000 Dollar innerhalb von 45 Tagen offenlegen. Die Meldungen nennen nur Betragsspannen und keine exakten Summen. Diese Seite liest jeden Tag die offiziellen Periodic Transaction Reports des <a href="https://disclosures-clerk.house.gov/FinancialDisclosure" rel="noopener">House Clerk</a> und des <a href="https://efdsearch.senate.gov/" rel="noopener">Senate eFD</a> aus. Handschriftlich eingereichte Meldungen lassen sich nicht automatisch auswerten und erscheinen deshalb unten nur als Verweis auf das Original.</p>
+    <p>Die automatische Auswertung kann Fehler enthalten. Maßgeblich ist immer das verlinkte Originaldokument. Die Seite ist keine Anlageberatung.</p>
+    <details>
+      <summary id="paperSummary">Nicht auswertbare Meldungen</summary>
+      <ul id="paper" class="paper"></ul>
+    </details>
+  </section>
+</main>
+
+<footer class="wrap foot">Quellen: Clerk of the U.S. House of Representatives, U.S. Senate Office of Public Records, Parteizugehörigkeit aus dem Projekt unitedstates/congress-legislators.</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
