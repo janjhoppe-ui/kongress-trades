@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kongress Trades</title>
-<meta name="description" content="Aktienhandel von Mitgliedern des US Kongresses und wie gut ihre Trades im letzten Jahr waren, täglich aktualisiert.">
+<meta name="description" content="Aktienhandel von US Politikern, Portfolios großer Investoren, Insiderkäufe, Trumps Transaktionen und aktuelle Marktkurse. Täglich aktualisiert.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,96 +12,164 @@
 <nav class="bar" id="bar">
   <div class="bar-inner">
     <span class="bar-title" id="barTitle">Kongress Trades</span>
-    <div class="segmented" role="tablist" aria-label="Ansicht">
-      <button type="button" role="tab" id="tabRank" aria-selected="true" data-view="rank">Rangliste</button>
-      <button type="button" role="tab" id="tabTrades" aria-selected="false" data-view="trades">Transaktionen</button>
-      <span class="seg-thumb" aria-hidden="true"></span>
+    <div class="segmented top-tabs" id="topTabs" role="tablist" aria-label="Bereiche">
+      <button type="button" role="tab" data-view="kongress" aria-selected="true">Kongress</button>
+      <button type="button" role="tab" data-view="investoren" aria-selected="false">Investoren</button>
+      <button type="button" role="tab" data-view="insider" aria-selected="false">Insider</button>
+      <button type="button" role="tab" data-view="trump" aria-selected="false">Trump</button>
+      <button type="button" role="tab" data-view="maerkte" aria-selected="false">Märkte</button>
     </div>
   </div>
 </nav>
 
 <main class="wrap">
   <header class="large-title">
-    <h1 id="title">Rangliste</h1>
-    <p class="subtitle" id="updated">Daten werden geladen</p>
+    <h1 id="title">Kongress</h1>
+    <p class="subtitle" id="subtitle">Daten werden geladen</p>
   </header>
 
-  <!-- Rangliste -->
-  <section id="viewRank" class="view">
-    <div class="summary" id="summary"></div>
-
+  <!-- ============================================================ Kongress -->
+  <section class="page" id="page-kongress">
     <div class="controls">
-      <div class="segmented small" id="rankSort" role="radiogroup" aria-label="Sortierung">
-        <button type="button" data-v="avg_ret" aria-pressed="true">Ø Rendite</button>
-        <button type="button" data-v="avg_excess" aria-pressed="false">vs. S&amp;P 500</button>
-        <button type="button" data-v="hit_rate" aria-pressed="false">Trefferquote</button>
-        <button type="button" data-v="n" aria-pressed="false">Anzahl</button>
+      <div class="segmented" id="kongressMode" role="radiogroup" aria-label="Ansicht">
+        <button type="button" data-v="rank" aria-pressed="true">Rangliste</button>
+        <button type="button" data-v="trades" aria-pressed="false">Transaktionen</button>
       </div>
-      <div class="segmented small" id="rankParty" role="radiogroup" aria-label="Partei">
-        <button type="button" data-v="" aria-pressed="true">Alle</button>
-        <button type="button" data-v="Democrat" aria-pressed="false">Demokraten</button>
-        <button type="button" data-v="Republican" aria-pressed="false">Republikaner</button>
-      </div>
-      <div class="segmented small" id="rankChamber" role="radiogroup" aria-label="Kammer">
-        <button type="button" data-v="" aria-pressed="true">Beide</button>
-        <button type="button" data-v="House" aria-pressed="false">Haus</button>
-        <button type="button" data-v="Senate" aria-pressed="false">Senat</button>
-      </div>
-      <label class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><input id="rankQ" type="search" placeholder="Politiker suchen" autocomplete="off"></label>
     </div>
 
-    <h2 class="section-head">Mindestens <span id="minTrades">5</span> Aktientrades in den letzten 12 Monaten</h2>
-    <ol class="list" id="rankList"></ol>
+    <div id="kRank">
+      <div class="summary" id="summary"></div>
+      <div class="controls">
+        <div class="segmented small" id="rankSort" role="radiogroup" aria-label="Sortierung">
+          <button type="button" data-v="avg_ret" aria-pressed="true">Ø Rendite</button>
+          <button type="button" data-v="avg_excess" aria-pressed="false">vs. S&amp;P 500</button>
+          <button type="button" data-v="hit_rate" aria-pressed="false">Trefferquote</button>
+          <button type="button" data-v="n" aria-pressed="false">Anzahl</button>
+        </div>
+        <div class="segmented small" id="rankParty" role="radiogroup" aria-label="Partei">
+          <button type="button" data-v="" aria-pressed="true">Alle</button>
+          <button type="button" data-v="Democrat" aria-pressed="false">Demokraten</button>
+          <button type="button" data-v="Republican" aria-pressed="false">Republikaner</button>
+        </div>
+        <div class="segmented small" id="rankChamber" role="radiogroup" aria-label="Kammer">
+          <button type="button" data-v="" aria-pressed="true">Beide</button>
+          <button type="button" data-v="House" aria-pressed="false">Haus</button>
+          <button type="button" data-v="Senate" aria-pressed="false">Senat</button>
+        </div>
+        <label class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><input id="rankQ" type="search" placeholder="Politiker suchen" autocomplete="off"></label>
+      </div>
+      <h2 class="section-head">Mindestens <span id="minTrades">5</span> Aktientrades in den letzten 12 Monaten</h2>
+      <ol class="list" id="rankList"></ol>
+      <h2 class="section-head" id="fewHead">Zu wenige Trades für die Wertung</h2>
+      <ol class="list compact" id="fewList"></ol>
+      <p class="footnote" id="method"></p>
+    </div>
 
-    <h2 class="section-head muted-head" id="fewHead">Zu wenige Trades für die Wertung</h2>
-    <ol class="list compact" id="fewList"></ol>
+    <div id="kTrades" hidden>
+      <div class="controls">
+        <label class="search wide"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><input id="q" type="search" placeholder="Name, Ticker oder Wertpapier" autocomplete="off"></label>
+        <div class="segmented small" id="tType" role="radiogroup" aria-label="Art">
+          <button type="button" data-v="" aria-pressed="true">Alle</button>
+          <button type="button" data-v="Kauf" aria-pressed="false">Käufe</button>
+          <button type="button" data-v="Verkauf" aria-pressed="false">Verkäufe</button>
+        </div>
+        <div class="segmented small" id="tChamber" role="radiogroup" aria-label="Kammer">
+          <button type="button" data-v="" aria-pressed="true">Beide</button>
+          <button type="button" data-v="House" aria-pressed="false">Haus</button>
+          <button type="button" data-v="Senate" aria-pressed="false">Senat</button>
+        </div>
+        <select id="period" aria-label="Zeitraum">
+          <option value="30">Letzte 30 Tage</option>
+          <option value="90" selected>Letzte 90 Tage</option>
+          <option value="365">Letztes Jahr</option>
+          <option value="0">Gesamter Zeitraum</option>
+        </select>
+        <label class="toggle"><input id="tickerOnly" type="checkbox" checked><span class="switch" aria-hidden="true"></span>Nur Aktien</label>
+      </div>
+      <h2 class="section-head" id="count">Transaktionen</h2>
+      <ol class="list trades" id="tradeList"></ol>
+      <div class="pager"><button type="button" class="pill-btn" id="more">Weitere laden</button></div>
+    </div>
 
-    <p class="footnote" id="method"></p>
+    <section>
+      <h2 class="section-head">Über die Daten</h2>
+      <div class="card prose">
+        <p>Mitglieder des Kongresses müssen nach dem STOCK Act jedes Wertpapiergeschäft über 1.000 Dollar innerhalb von 45 Tagen melden. Die Meldungen nennen nur Betragsspannen. Diese Seite liest jeden Tag die Berichte des <a href="https://disclosures-clerk.house.gov/FinancialDisclosure" rel="noopener" target="_blank">House Clerk</a> und des <a href="https://efdsearch.senate.gov/" rel="noopener" target="_blank">Senate eFD</a> aus und bewertet die Aktientrades der letzten zwölf Monate mit Schlusskursen von Yahoo Finance.</p>
+        <details>
+          <summary id="paperSummary">Nicht auswertbare Meldungen</summary>
+          <ul id="paper" class="paper"></ul>
+        </details>
+      </div>
+    </section>
   </section>
 
-  <!-- Transaktionen -->
-  <section id="viewTrades" class="view" hidden>
+  <!-- ============================================================ Investoren -->
+  <section class="page" id="page-investoren" hidden>
+    <div class="card note-card">
+      <p>Große Investoren melden ihre US Aktien jedes Quartal mit Formular 13F an die SEC, spätestens 45 Tage nach Quartalsende. Die Daten zeigen deshalb den Stand am Stichtag und nicht das heutige Portfolio. Leerverkäufe, Anleihen und Bargeld sind nicht enthalten.</p>
+    </div>
+    <h2 class="section-head" id="invHead">Investoren</h2>
+    <ol class="list" id="invList"></ol>
+    <p class="footnote">„Seit Stichtag“ zeigt, wie sich die 60 größten gemeldeten Aktienpositionen seit dem Quartalsende entwickelt haben, gewichtet nach ihrem Wert. Bei JPMorgan und Renaissance stehen viele Positionen für Kunden, Indexfonds oder kurzfristige Modelle und sind deshalb kaum als Meinung zu lesen.</p>
+  </section>
+
+  <!-- ============================================================ Insider -->
+  <section class="page" id="page-insider" hidden>
+    <div class="summary" id="insSummary"></div>
+    <h2 class="section-head">Mehrere Insider kaufen dieselbe Aktie</h2>
+    <ol class="list" id="clusterList"></ol>
     <div class="controls">
-      <label class="search wide"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><input id="q" type="search" placeholder="Name, Ticker oder Wertpapier" autocomplete="off"></label>
-      <div class="segmented small" id="tType" role="radiogroup" aria-label="Art">
+      <label class="search wide"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><input id="insQ" type="search" placeholder="Firma, Ticker oder Person" autocomplete="off"></label>
+      <div class="segmented small" id="insMin" role="radiogroup" aria-label="Mindestbetrag">
+        <button type="button" data-v="100000" aria-pressed="true">ab 100 Tsd. $</button>
+        <button type="button" data-v="1000000" aria-pressed="false">ab 1 Mio. $</button>
+        <button type="button" data-v="10000000" aria-pressed="false">ab 10 Mio. $</button>
+      </div>
+    </div>
+    <h2 class="section-head" id="insCount">Insiderkäufe</h2>
+    <ol class="list trades" id="insList"></ol>
+    <div class="pager"><button type="button" class="pill-btn" id="insMore">Weitere laden</button></div>
+    <p class="footnote">Vorstände, Direktoren und Großaktionäre mit mehr als 10 % müssen jeden Handel innerhalb von zwei Geschäftstagen mit Formular 4 bei der SEC melden. Gezeigt werden nur Käufe über die Börse (Transaktionscode P), weil Verkäufe oft aus privaten Gründen erfolgen. Studien zeigen, dass vor allem ungewöhnliche Käufe und Käufe mehrerer Insider zugleich auf eine bessere Kursentwicklung hindeuten.</p>
+  </section>
+
+  <!-- ============================================================ Trump -->
+  <section class="page" id="page-trump" hidden>
+    <div class="summary" id="trumpSummary"></div>
+    <div class="card note-card warn">
+      <p>Der Präsident meldet seine Geschäfte mit dem OGE Formular 278‑T. Die Berichte sind eingescannte PDFs. Die Seite liest sie per Texterkennung aus, dabei können Namen, Daten oder Beträge falsch erkannt werden oder ganz fehlen. Maßgeblich ist immer der verlinkte Originalbericht.</p>
+    </div>
+    <div class="controls">
+      <label class="search wide"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><input id="trumpQ" type="search" placeholder="Wertpapier suchen" autocomplete="off"></label>
+      <div class="segmented small" id="trumpType" role="radiogroup" aria-label="Art">
         <button type="button" data-v="" aria-pressed="true">Alle</button>
         <button type="button" data-v="Kauf" aria-pressed="false">Käufe</button>
         <button type="button" data-v="Verkauf" aria-pressed="false">Verkäufe</button>
       </div>
-      <div class="segmented small" id="tChamber" role="radiogroup" aria-label="Kammer">
-        <button type="button" data-v="" aria-pressed="true">Beide</button>
-        <button type="button" data-v="House" aria-pressed="false">Haus</button>
-        <button type="button" data-v="Senate" aria-pressed="false">Senat</button>
-      </div>
-      <select id="period" aria-label="Zeitraum">
-        <option value="30">Letzte 30 Tage</option>
-        <option value="90" selected>Letzte 90 Tage</option>
-        <option value="365">Letztes Jahr</option>
-        <option value="0">Gesamter Zeitraum</option>
-      </select>
-      <label class="toggle"><input id="tickerOnly" type="checkbox" checked><span class="switch" aria-hidden="true"></span>Nur Aktien</label>
     </div>
-    <h2 class="section-head" id="count">Transaktionen</h2>
-    <ol class="list trades" id="tradeList"></ol>
-    <div class="pager">
-      <button type="button" class="pill-btn" id="more">Weitere laden</button>
-    </div>
+    <h2 class="section-head" id="trumpCount">Transaktionen</h2>
+    <ol class="list trades" id="trumpList"></ol>
+    <div class="pager"><button type="button" class="pill-btn" id="trumpMore">Weitere laden</button></div>
+    <h2 class="section-head">Berichte</h2>
+    <ol class="list trades" id="trumpReports"></ol>
   </section>
 
-  <section class="about">
-    <h2 class="section-head">Über die Daten</h2>
-    <div class="card prose">
-      <p>Mitglieder des Kongresses müssen nach dem STOCK Act jedes Wertpapiergeschäft über 1.000 Dollar innerhalb von 45 Tagen melden. Die Meldungen nennen nur Betragsspannen. Diese Seite liest jeden Tag die offiziellen Berichte des <a href="https://disclosures-clerk.house.gov/FinancialDisclosure" rel="noopener" target="_blank">House Clerk</a> und des <a href="https://efdsearch.senate.gov/" rel="noopener" target="_blank">Senate eFD</a> aus und bewertet die Aktientrades der letzten zwölf Monate mit Schlusskursen von Yahoo Finance.</p>
-      <p>Die automatische Auswertung kann Fehler enthalten. Maßgeblich ist immer das verlinkte Originaldokument. Die Seite ist keine Anlageberatung.</p>
-      <details>
-        <summary id="paperSummary">Nicht auswertbare Meldungen</summary>
-        <ul id="paper" class="paper"></ul>
-      </details>
-    </div>
+  <!-- ============================================================ Märkte -->
+  <section class="page" id="page-maerkte" hidden>
+    <div class="card market-detail" id="mDetail"></div>
+    <div class="market-grid" id="mGrid"></div>
+    <p class="footnote" id="mNote"></p>
   </section>
 </main>
 
-<!-- Detailblatt -->
+<nav class="tabbar" id="tabbar" aria-label="Bereiche">
+  <button type="button" data-view="kongress" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V10M9.5 21V10M14.5 21V10M19 21V10M2.5 9L12 3l9.5 6z"/></svg><span>Kongress</span></button>
+  <button type="button" data-view="investoren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9l7.5 4.5"/><circle cx="12" cy="12" r="9"/></svg><span>Investoren</span></button>
+  <button type="button" data-view="insider"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.2-4 4.3-6 8-6s6.8 2 8 6"/></svg><span>Insider</span></button>
+  <button type="button" data-view="trump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span>Trump</span></button>
+  <button type="button" data-view="maerkte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 8-8"/><path d="M15 7h5v5"/></svg><span>Märkte</span></button>
+</nav>
+
+<!-- Detail sheet -->
 <div class="scrim" id="scrim" hidden></div>
 <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetName" tabindex="-1" hidden>
   <div class="grabber" id="grabber" aria-hidden="true"><span></span></div>
@@ -114,11 +182,7 @@
         <p class="meta" id="sheetMeta"></p>
       </div>
     </div>
-    <div class="metrics" id="sheetMetrics"></div>
-    <h3 class="section-head">Rendite je Trade seit Handelstag</h3>
-    <div class="card chart-card"><div id="sheetChart"></div></div>
-    <h3 class="section-head" id="sheetHistHead">Historie</h3>
-    <ol class="list trades" id="sheetHist"></ol>
+    <div id="sheetBody"></div>
   </div>
 </section>
 <!-- @@BODY_END@@ -->

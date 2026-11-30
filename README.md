@@ -8,6 +8,10 @@ Statische Webseite, die die Wertpapiergeschäfte von Mitgliedern des US Kongress
 
 `scraper/performance.py` lädt für alle Aktientrades der letzten zwölf Monate die Schlusskurse von Yahoo Finance und berechnet je Trade die Rendite seit dem Handelstag sowie den Vergleich mit dem S&P 500 (SPY). Bei Verkäufen zählt die Gegenrichtung. Die Rangliste der Politiker landet in `data/performance.json`.
 
+`scraper/institutions.py` lädt die 13F Portfolios bekannter Investoren, die Insiderkäufe aus Formular 4 und die Transaktionsberichte von Donald Trump (OGE Formular 278‑T). Die Ticker zu den CUSIP Nummern kommen von OpenFIGI.
+
+`scraper/markets.py` lädt die Kurse von S&P 500, Nasdaq, Gold, Silber, Bitcoin und Ethereum. Dieser Schritt läuft zusätzlich jede Stunde über `.github/workflows/markets.yml`.
+
 `index.html`, `style.css` und `app.js` bilden die Webseite. Sie lädt `data/trades.json` direkt im Browser und braucht keinen Server.
 
 `.github/workflows/update.yml` startet den Abruf jeden Tag um 06:17 UTC und committet neue Daten.
@@ -17,7 +21,8 @@ Statische Webseite, die die Wertpapiergeschäfte von Mitgliedern des US Kongress
 1. Repository auf GitHub anlegen und diesen Ordner hochladen.
 2. Unter Settings, Pages als Quelle „Deploy from a branch“ mit dem Branch `main` und dem Ordner `/ (root)` wählen.
 3. Unter Settings, Actions, General bei „Workflow permissions“ die Option „Read and write permissions“ aktivieren.
-4. Unter Actions den Workflow „Daten aktualisieren“ einmal von Hand starten, um alles zu prüfen.
+4. Unter Settings, Secrets and variables, Actions, Variables eine Variable `SEC_USER_AGENT` anlegen, zum Beispiel `Kongress Trades deine@email.de`. Die SEC verlangt bei automatischen Abrufen eine Kontaktadresse.
+5. Unter Actions den Workflow „Daten aktualisieren“ einmal von Hand starten, um alles zu prüfen.
 
 ## Hinweise
 

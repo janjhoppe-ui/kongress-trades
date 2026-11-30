@@ -3,41 +3,49 @@
   const $ = (id) => document.getElementById(id);
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const S = {
+    view: "kongress", loaded: {},
     trades: [], perf: null, byMember: new Map(), perfByMember: new Map(),
-    view: "rank", rankSort: "avg_ret", rankParty: "", rankChamber: "",
-    tType: "", tChamber: "", shown: 60, filtered: [], sheetMember: "",
+    rankSort: "avg_ret", rankParty: "", rankChamber: "", kMode: "rank",
+    tType: "", tChamber: "", shown: 60, filtered: [],
+    inst: null, ins: null, insMin: 100000, insShown: 60,
+    trump: null, trumpType: "", trumpShown: 60,
+    markets: null, mSel: "^GSPC", mRange: "1M",
+    sheetKey: "",
   };
 
-  // ---------------------------------------------------------------- formatting
+  // ================================================================ formatting
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const nf1 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const nf2 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const nf0 = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 0 });
   const pct = (x, sign = true) => {
     if (x == null) return "–";
     const r = Math.round(x * 1000) / 10;
     return (sign && r > 0 ? "+" : r < 0 ? "−" : "") + nf1.format(Math.abs(r)) + " %";
   };
   const cls = (x) => { const r = x == null ? 0 : Math.round(x * 1000); return r > 0 ? "up" : r < 0 ? "down" : ""; };
-  const fmtDate = (d) => (d ? new Date(d + "T00:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) : "–");
+  const fmtDate = (d) => (d ? new Date(d.length === 10 ? d + "T00:00:00" : d).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) : "–");
   const money = (n) => {
     if (n == null) return "–";
-    if (n >= 1e6) return nf1.format(n / 1e6).replace(",0", "") + " Mio. $";
-    if (n >= 1e3) return Math.round(n / 1e3).toLocaleString("de-DE") + " Tsd. $";
-    return n.toLocaleString("de-DE") + " $";
+    const a = Math.abs(n);
+    if (a >= 1e9) return nf1.format(n / 1e9).replace(",0", "") + " Mrd. $";
+    if (a >= 1e6) return nf1.format(n / 1e6).replace(",0", "") + " Mio. $";
+    if (a >= 1e3) return nf0.format(n / 1e3) + " Tsd. $";
+    return nf0.format(n) + " $";
   };
   const amount = (t) => (t.amount_min == null ? esc(t.amount || "–") : t.amount_max == null ? "über " + money(t.amount_min - 1) : money(t.amount_min) + " bis " + money(t.amount_max));
   const partyCode = (p) => (p === "Democrat" ? "D" : p === "Republican" ? "R" : p === "Independent" ? "I" : "");
   const partyName = (p) => ({ Democrat: "Demokrat", Republican: "Republikaner", Independent: "Unabhängig" }[p] || "Partei unbekannt");
   const initials = (n) => {
-    const w = n.replace(/,?\s+(Jr|Sr|II|III|IV)\.?$/i, "").split(/\s+/).filter((x) => /^[A-ZÀ-Ý]/.test(x));
+    const w = String(n).replace(/,?\s+(Jr|Sr|II|III|IV|Inc|LLC|LP|Corp)\.?$/i, "").split(/\s+/).filter((x) => /^[A-ZÀ-Ý0-9]/i.test(x));
     return ((w[0] || "?")[0] + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase();
   };
   const where = (m) => [m.chamber === "Senate" ? "Senat" : "Haus", m.district || m.state].filter(Boolean).join(" · ");
   const typeClass = (t) => (t === "Kauf" ? "buy" : t === "Tausch" ? "swap" : "sell");
   const chevron = '<svg class="chev" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6"/></svg>';
+  const titleCase = (s) => String(s || "").toLowerCase().replace(/(^|[\s\-/&.(])([a-zà-ý])/g, (m, a, b) => a + b.toUpperCase()).replace(/\b(Inc|Corp|Co|Ltd|Plc|Llc|Lp|Etf|Spdr|Adr|Reit)\b/gi, (x) => (x.toUpperCase() === "INC" ? "Inc" : x.toUpperCase()));
 
-  // ---------------------------------------------------------------- springs
-  // Apple style spring defined by damping ratio and response (seconds). Starts from the
-  // current value and velocity, so every animation can be interrupted and re-targeted.
+  // ================================================================ springs
   function spring({ from, to, velocity = 0, damping = 1, response = 0.35, onUpdate, onDone }) {
     if (reduceMotion.matches) { onUpdate(to, 0); onDone && onDone(); return { stop() {}, value: () => to, velocity: () => 0 }; }
     const k = Math.pow((2 * Math.PI) / response, 2);
@@ -46,11 +54,7 @@
     const step = (now) => {
       let dt = Math.min(0.064, (now - last) / 1000);
       last = now;
-      while (dt > 0) { // fixed sub steps for stability
-        const h = Math.min(dt, 1 / 240);
-        const a = -k * (x - to) - c * v;
-        v += a * h; x += v * h; dt -= h;
-      }
+      while (dt > 0) { const h = Math.min(dt, 1 / 240); const a = -k * (x - to) - c * v; v += a * h; x += v * h; dt -= h; }
       if (Math.abs(x - to) < 0.3 && Math.abs(v) < 2) { x = to; v = 0; done = true; }
       onUpdate(x, v);
       if (done) { onDone && onDone(); return; }
@@ -59,41 +63,192 @@
     raf = requestAnimationFrame(step);
     return { stop() { cancelAnimationFrame(raf); done = true; }, value: () => x, velocity: () => v };
   }
-  // Momentum projection used by iOS scroll views.
   const project = (v, d = 0.998) => ((v / 1000) * d) / (1 - d);
   const rubberband = (o, dim, c = 0.55) => (o * dim * c) / (dim + c * Math.abs(o));
 
-  // ---------------------------------------------------------------- segmented controls
+  // ================================================================ segmented controls
   function segmented(el, onChange) {
+    if (!el) return null;
     const thumb = el.querySelector(".seg-thumb") || el.appendChild(Object.assign(document.createElement("span"), { className: "seg-thumb" }));
     let anim = null, cur = null;
     const buttons = [...el.querySelectorAll("button")];
     const attr = buttons[0].hasAttribute("aria-selected") ? "aria-selected" : "aria-pressed";
+    const val = (b) => b.dataset.v ?? b.dataset.view;
     const place = (btn, animate) => {
+      if (!btn.offsetWidth) return;
       const x = btn.offsetLeft - 2, w = btn.offsetWidth;
       thumb.style.width = w + "px";
-      if (!animate || cur == null) { cur = x; thumb.style.transform = `translateX(${x}px)`; return; }
+      if (!animate || cur == null) { anim && anim.stop(); anim = null; cur = x; thumb.style.transform = `translateX(${x}px)`; return; }
       const from = anim ? anim.value() : cur, vel = anim ? anim.velocity() : 0;
       anim && anim.stop();
-      anim = spring({ from, to: x, velocity: vel, damping: 1, response: 0.3,
-        onUpdate: (v) => { cur = v; thumb.style.transform = `translateX(${v}px)`; }, onDone: () => (anim = null) });
+      anim = spring({ from, to: x, velocity: vel, damping: 1, response: 0.3, onUpdate: (v) => { cur = v; thumb.style.transform = `translateX(${v}px)`; }, onDone: () => (anim = null) });
     };
     const select = (btn, animate = true, fire = true) => {
       buttons.forEach((b) => b.setAttribute(attr, String(b === btn)));
       place(btn, animate);
-      if (fire) onChange(btn.dataset.v ?? btn.dataset.view);
+      if (fire) onChange(val(btn));
     };
-    buttons.forEach((b) => b.addEventListener("pointerdown", () => b.getAttribute(attr) !== "true" && select(b)));
-    buttons.forEach((b) => b.addEventListener("click", (e) => { if (e.detail === 0 && b.getAttribute(attr) !== "true") select(b); }));
+    buttons.forEach((b) => {
+      b.addEventListener("pointerdown", (e) => { if (e.button === 0 && b.getAttribute(attr) !== "true") select(b); });
+      b.addEventListener("click", (e) => { if (e.detail === 0 && b.getAttribute(attr) !== "true") select(b); });
+    });
     const api = {
-      set(v) { const b = buttons.find((x) => (x.dataset.v ?? x.dataset.view) === v); if (b) select(b, false, false); },
+      set(v, fire = false) { const b = buttons.find((x) => val(x) === v); if (b) select(b, false, fire); },
       relayout() { const b = buttons.find((x) => x.getAttribute(attr) === "true"); b && place(b, false); },
     };
+    el._api = api;
     requestAnimationFrame(api.relayout);
     return api;
   }
+  const relayoutAll = () => document.querySelectorAll(".segmented").forEach((s) => s._api && s._api.relayout());
 
-  // ---------------------------------------------------------------- ranking view
+  // ================================================================ sheet
+  const sheet = $("sheet"), scrim = $("scrim");
+  let sheetY = 0, sheetAnim = null, sheetOpen = false, lastFocus = null;
+  const sheetH = () => sheet.getBoundingClientRect().height || innerHeight;
+  const setY = (y) => { sheetY = y; sheet.style.transform = `translateY(${y}px)`; scrim.style.opacity = String(Math.max(0, Math.min(1, 1 - y / sheetH()))); };
+  function animateSheet(to, { velocity, damping = 1, response = 0.4, done } = {}) {
+    const vel = velocity ?? (sheetAnim ? sheetAnim.velocity() : 0);
+    sheetAnim && sheetAnim.stop();
+    sheetAnim = spring({ from: sheetY, to, velocity: vel, damping, response, onUpdate: setY, onDone: () => { sheetAnim = null; done && done(); } });
+  }
+  function openSheet({ key, avatar, avatarCls, title, meta, body, after }) {
+    S.sheetKey = key || "";
+    $("sheetAvatar").className = `avatar big ${avatarCls || ""}`;
+    $("sheetAvatar").textContent = avatar;
+    $("sheetName").textContent = title;
+    $("sheetMeta").textContent = meta;
+    $("sheetBody").innerHTML = body;
+    $("sheetScroll").scrollTop = 0;
+    if (!sheetOpen) {
+      lastFocus = document.activeElement;
+      sheet.hidden = false; scrim.hidden = false;
+      if (!sheetAnim) setY(sheetH());
+      document.documentElement.style.overflow = "hidden";
+    }
+    sheetOpen = true;
+    animateSheet(0, { damping: 1, response: 0.42 });
+    sheet.focus({ preventScroll: true });
+    after && requestAnimationFrame(after);
+    saveUrl();
+  }
+  function closeSheet(velocity) {
+    if (!sheetOpen) return;
+    sheetOpen = false; S.sheetKey = "";
+    document.documentElement.style.overflow = "";
+    animateSheet(sheetH(), { velocity, damping: 1, response: 0.36, done: () => { if (!sheetOpen) { sheet.hidden = true; scrim.hidden = true; } } });
+    lastFocus && lastFocus.focus && lastFocus.focus({ preventScroll: true });
+    saveUrl();
+  }
+  (() => { // drag to dismiss with velocity handoff
+    let drag = null;
+    sheet.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || e.target.closest(".close, a, button, .segmented")) return;
+      const inScroll = e.target.closest(".sheet-scroll");
+      if (inScroll && $("sheetScroll").scrollTop > 0) return;
+      if (sheetAnim) { sheetAnim.stop(); sheetAnim = null; }
+      drag = { id: e.pointerId, y0: e.clientY, s0: sheetY, hist: [[e.timeStamp, e.clientY]], active: !inScroll };
+    });
+    sheet.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dy = e.clientY - drag.y0;
+      if (!drag.active) {
+        if (dy > 10 && $("sheetScroll").scrollTop <= 0) { drag.active = true; drag.y0 = e.clientY; }
+        else if (Math.abs(dy) > 10) { drag = null; return; } else return;
+      }
+      if (!sheet.hasPointerCapture(e.pointerId)) sheet.setPointerCapture(e.pointerId);
+      const raw = drag.s0 + (e.clientY - drag.y0);
+      setY(raw < 0 ? -rubberband(-raw, sheetH()) : raw);
+      drag.hist.push([e.timeStamp, e.clientY]); if (drag.hist.length > 6) drag.hist.shift();
+      e.preventDefault();
+    });
+    const end = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const was = drag; drag = null;
+      if (!was.active) { if (sheetY !== 0 && sheetOpen) animateSheet(0); return; }
+      const h = was.hist, a = h[0], b = h[h.length - 1];
+      const v = b[0] - a[0] > 0 ? ((b[1] - a[1]) / (b[0] - a[0])) * 1000 : 0;
+      if (sheetY + project(v) > sheetH() * 0.45 || v > 1200) closeSheet(v);
+      else animateSheet(0, { velocity: v, damping: 0.8, response: 0.35 });
+    };
+    sheet.addEventListener("pointerup", end);
+    sheet.addEventListener("pointercancel", end);
+  })();
+  scrim.addEventListener("click", () => closeSheet());
+  $("sheetClose").addEventListener("click", () => closeSheet());
+  document.addEventListener("keydown", (e) => {
+    if (!sheetOpen) return;
+    if (e.key === "Escape") closeSheet();
+    if (e.key === "Tab") {
+      const f = [...sheet.querySelectorAll("button, a, [tabindex]")].filter((x) => x.offsetParent);
+      if (!f.length) return;
+      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    }
+  });
+  addEventListener("resize", () => { if (!sheetOpen && !sheet.hidden) setY(sheetH()); relayoutAll(); });
+
+  // ================================================================ data loading
+  const getJSON = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const loaders = {
+    kongress: () => Promise.all([getJSON("data/trades.json"), getJSON("data/performance.json")]).then(([d, perf]) => initKongress(d, perf)),
+    investoren: () => getJSON("data/institutions.json").then(initInvestors),
+    insider: () => getJSON("data/insiders.json").then(initInsider),
+    trump: () => getJSON("data/trump.json").then(initTrump),
+    maerkte: () => getJSON("data/markets.json").then(initMarkets),
+  };
+  const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
+  const updatedText = (iso, extra = "") => {
+    if (!iso) return "Noch keine Daten vorhanden";
+    const d = new Date(iso);
+    return `Aktualisiert am ${d.toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" })} um ${d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr${extra}`;
+  };
+
+  // ================================================================ router
+  const TITLES = { kongress: "Kongress", investoren: "Investoren", insider: "Insiderkäufe", trump: "Donald Trump", maerkte: "Märkte" };
+  const subtitles = {};
+  let topTabs = null;
+  function setView(v, { scroll = true } = {}) {
+    if (!TITLES[v]) v = "kongress";
+    S.view = v;
+    document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + v));
+    document.querySelectorAll(".tabbar button").forEach((b) => (b.dataset.view === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+    topTabs && topTabs.set(v);
+    $("title").textContent = TITLES[v];
+    $("barTitle").textContent = TITLES[v];
+    document.title = v === "kongress" ? "Kongress Trades" : `${TITLES[v]} · Kongress Trades`;
+    $("subtitle").textContent = subtitles[v] || "Daten werden geladen";
+    if (scroll) scrollTo({ top: 0 });
+    ensure(v).then(() => { if (S.view === v) $("subtitle").textContent = subtitles[v] || ""; requestAnimationFrame(relayoutAll); });
+    requestAnimationFrame(relayoutAll);
+    saveUrl();
+  }
+  addEventListener("hashchange", () => { const v = location.hash.slice(1); if (v && v !== S.view) setView(v); });
+  topTabs = segmented($("topTabs"), (v) => setView(v));
+  document.querySelectorAll(".tabbar button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+  const bar = $("bar");
+  addEventListener("scroll", () => bar.classList.toggle("scrolled", scrollY > 48), { passive: true });
+
+  // ================================================================ KONGRESS
+  function initKongress(d, perf) {
+    if (!d) { subtitles.kongress = "Daten konnten nicht geladen werden"; return; }
+    for (const t of d.trades) {
+      t._search = `${t.member} ${t.ticker} ${t.asset}`.toLowerCase();
+      const dl = t.date && t.filed ? Math.round((new Date(t.filed) - new Date(t.date)) / 864e5) : null;
+      t._delay = dl != null && dl >= 0 ? dl : null;
+      if (!S.byMember.has(t.member)) S.byMember.set(t.member, []);
+      S.byMember.get(t.member).push(t);
+    }
+    S.trades = d.trades; S.perf = perf;
+    if (perf) perf.members.forEach((m) => S.perfByMember.set(m.member, m));
+    subtitles.kongress = updatedText(d.updated, perf ? ` · Kurse vom ${fmtDate(perf.asof)}` : "");
+    const paper = d.filings || [];
+    $("paperSummary").textContent = `Nicht auswertbare Meldungen (${paper.length})`;
+    $("paper").innerHTML = paper.slice(0, 400).map((f) => `<li>${fmtDate(f.filed)} · ${esc(f.member)} · <a href="${esc(f.source)}" target="_blank" rel="noopener">${f.paper ? "Papiermeldung" : "Meldung"}</a></li>`).join("");
+    renderSummary(); renderRank(); applyTrades();
+    const who = new URLSearchParams(location.search).get("politiker");
+    if (who && S.byMember.has(who)) openMember(who);
+  }
   function renderSummary() {
     const p = S.perf;
     if (!p) { $("summary").innerHTML = ""; return; }
@@ -108,67 +263,48 @@
       <div class="tile"><div class="k">Ø aller Trades</div><div class="v ${cls(avgAll)}">${pct(avgAll)}</div><div class="s">S&amp;P 500 im gleichen Zeitraum ${pct(avgBench)}</div></div>
       <div class="tile"><div class="k">Schlagen den Markt</div><div class="v">${beat} von ${ranked.length}</div><div class="s">S&amp;P 500 in 12 Monaten ${pct(p.benchmark_1y)}</div></div>`;
   }
-
   function rankRow(m, i) {
     const pc = partyCode(m.party);
     return `<li><button type="button" class="row" data-member="${esc(m.member)}">
       <span class="rank">${i == null ? "" : i + 1}</span>
       <span class="avatar ${pc}" aria-hidden="true">${esc(initials(m.member))}</span>
-      <span style="min-width:0">
-        <span class="name" style="display:block">${esc(m.member)}</span>
-        <span class="meta" style="display:block"><span class="hit" title="Trefferquote"><i style="width:${Math.round(m.hit_rate * 100)}%"></i></span>${Math.round(m.hit_rate * 100)} % Treffer · ${m.n} Trades · ${esc(where(m))}</span>
-      </span>
+      <span class="stack"><span class="name">${esc(m.member)}</span>
+        <span class="meta"><span class="hit" title="Trefferquote"><i style="width:${Math.round(m.hit_rate * 100)}%"></i></span>${Math.round(m.hit_rate * 100)} % Treffer · ${m.n} Trades · ${esc(where(m))}</span></span>
       <span class="ret"><span class="pct ${cls(m.avg_ret)}">${pct(m.avg_ret)}</span><span class="vs">vs. S&amp;P ${pct(m.avg_excess)}</span></span>
-      ${chevron}
-    </button></li>`;
+      ${chevron}</button></li>`;
   }
-
   function renderRank() {
     const p = S.perf;
-    if (!p) {
-      $("rankList").innerHTML = `<li class="empty">Für die Rangliste liegen noch keine Kursdaten vor.</li>`;
-      $("fewList").innerHTML = ""; $("fewHead").hidden = true; return;
-    }
+    if (!p) { $("rankList").innerHTML = `<li class="empty">Für die Rangliste liegen noch keine Kursdaten vor.</li>`; $("fewList").innerHTML = ""; $("fewHead").hidden = true; return; }
     const q = $("rankQ").value.trim().toLowerCase();
     const list = p.members.filter((m) => (!S.rankParty || m.party === S.rankParty) && (!S.rankChamber || m.chamber === S.rankChamber) && (!q || m.member.toLowerCase().includes(q)));
     const key = S.rankSort;
     const sorted = (a) => [...a].sort((x, y) => y[key] - x[key] || y.n - x.n);
-    const ranked = sorted(list.filter((m) => m.ranked));
-    const few = sorted(list.filter((m) => !m.ranked));
+    const ranked = sorted(list.filter((m) => m.ranked)), few = sorted(list.filter((m) => !m.ranked));
     $("minTrades").textContent = p.min_trades;
     $("rankList").innerHTML = ranked.length ? ranked.map(rankRow).join("") : `<li class="empty">Keine Politiker für diese Auswahl.</li>`;
     $("fewHead").hidden = !few.length;
     $("fewList").innerHTML = few.map((m) => rankRow(m, null)).join("");
-    $("method").textContent = `Bewertet werden alle Aktientrades mit Ticker, deren Handelstag zwischen dem ${fmtDate(p.window_start)} und dem ${fmtDate(p.asof)} liegt (${p.priced_trades.toLocaleString("de-DE")} von ${p.window_trades.toLocaleString("de-DE")} Trades mit Kursdaten). Bei Käufen zählt die Kursentwicklung seit dem Handelstag einschließlich Dividenden. Bei Verkäufen zählt die Gegenrichtung, ein Verkauf war also gut, wenn die Aktie danach gefallen ist. „vs. S&P“ ist der Unterschied zum S&P 500 ETF (SPY) über denselben Zeitraum. Der Durchschnitt gewichtet jeden Trade gleich, unabhängig vom Betrag. Trades jüngeren Datums hatten weniger Zeit, sich zu entwickeln.`;
+    $("method").textContent = `Bewertet werden alle Aktientrades mit Ticker, deren Handelstag zwischen dem ${fmtDate(p.window_start)} und dem ${fmtDate(p.asof)} liegt (${p.priced_trades.toLocaleString("de-DE")} von ${p.window_trades.toLocaleString("de-DE")} Trades mit Kursdaten). Bei Käufen zählt die Kursentwicklung seit dem Handelstag einschließlich Dividenden. Bei Verkäufen zählt die Gegenrichtung, ein Verkauf war also gut, wenn die Aktie danach gefallen ist. „vs. S&P“ ist der Unterschied zum S&P 500 ETF (SPY) über denselben Zeitraum. Jeder Trade zählt gleich viel, unabhängig vom Betrag. Jüngere Trades hatten weniger Zeit, sich zu entwickeln.`;
   }
-
-  // ---------------------------------------------------------------- trades view
   function tradeRow(t, { showMember = true } = {}) {
     const late = t._delay != null && t._delay > 45;
-    const right = t.ret != null
-      ? `<div class="tret ${cls(t.ret)}">${pct(t.ret)}</div><div class="sub">S&amp;P ${pct(t.bench)}</div>`
-      : `<div class="amt">${amount(t)}</div>`;
+    const right = t.ret != null ? `<div class="tret ${cls(t.ret)}">${pct(t.ret)}</div><div class="sub">S&amp;P ${pct(t.bench)}</div>` : `<div class="amt">${amount(t)}</div>`;
     const who = showMember ? `<span class="who" data-member="${esc(t.member)}">${esc(t.member)}</span> · ` : "";
     const filed = `gemeldet ${fmtDate(t.filed)}${t._delay != null ? ` <span class="${late ? "late" : ""}">(${t._delay} T.)</span>` : ""}`;
     return `<li class="trow">
       <div class="top">${t.ticker ? `<span class="tk click" data-ticker="${esc(t.ticker)}">${esc(t.ticker)}</span>` : ""}<span class="pill ${typeClass(t.type)}">${esc(t.type)}</span>${/^(OP|Stock Option)$/.test(t.asset_type || "") ? '<span class="pill swap">Option</span>' : ""}<span class="asset" title="${esc(t.asset)}">${esc(t.asset)}</span></div>
       <div class="right">${right}</div>
-      <div class="sub">${who}${fmtDate(t.date)} · ${t.ret != null ? amount(t) + " · " : ""}${filed} · <a href="${esc(t.source)}" target="_blank" rel="noopener">Original</a></div>
-    </li>`;
+      <div class="sub">${who}${fmtDate(t.date)} · ${t.ret != null ? amount(t) + " · " : ""}${filed} · <a href="${esc(t.source)}" target="_blank" rel="noopener">Original</a></div></li>`;
   }
-
   function applyTrades() {
     const q = $("q").value.trim().toLowerCase();
     const period = +$("period").value;
     const since = period ? new Date(Date.now() - period * 864e5).toISOString().slice(0, 10) : "";
     const only = $("tickerOnly").checked;
-    S.filtered = S.trades.filter((t) =>
-      (!since || (t.filed || "") >= since) &&
-      (!S.tChamber || t.chamber === S.tChamber) &&
-      (!S.tType || (S.tType === "Kauf" ? t.type === "Kauf" : t.type === "Verkauf" || t.type === "Teilverkauf")) &&
-      (!only || t.ticker) && (!q || t._search.includes(q)));
-    S.shown = 60;
-    renderTrades();
+    S.filtered = S.trades.filter((t) => (!since || (t.filed || "") >= since) && (!S.tChamber || t.chamber === S.tChamber) &&
+      (!S.tType || (S.tType === "Kauf" ? t.type === "Kauf" : t.type === "Verkauf" || t.type === "Teilverkauf")) && (!only || t.ticker) && (!q || t._search.includes(q)));
+    S.shown = 60; renderTrades();
   }
   function renderTrades() {
     const r = S.filtered;
@@ -176,16 +312,13 @@
     $("tradeList").innerHTML = r.length ? r.slice(0, S.shown).map((t) => tradeRow(t)).join("") : `<li class="empty">Keine Transaktionen für diese Auswahl.</li>`;
     $("more").hidden = S.shown >= r.length;
   }
-
-  // ---------------------------------------------------------------- chart
-  function chart(trades, perf) {
+  function scatter(trades, perf) {
     const pts = trades.filter((t) => t.ret != null);
     if (!pts.length) return `<p class="empty">Keine bewerteten Aktientrades in den letzten 12 Monaten.</p>`;
     const W = 640, H = 230, L = 44, R = 12, T = 12, B = 26;
     const x0 = +new Date(perf.window_start), x1 = +new Date(perf.asof);
     const maxAbs = Math.max(0.1, ...pts.map((t) => Math.abs(t.ret)));
-    const steps = [0.1, 0.2, 0.25, 0.5, 1, 2, 5];
-    const stepY = steps.find((s) => maxAbs / s <= 3) || 5;
+    const stepY = [0.1, 0.2, 0.25, 0.5, 1, 2, 5].find((s) => maxAbs / s <= 3) || 5;
     const top = Math.ceil(maxAbs / stepY) * stepY;
     const sx = (d) => L + ((+new Date(d) - x0) / (x1 - x0)) * (W - L - R);
     const sy = (v) => T + ((top - Math.max(-top, Math.min(top, v))) / (2 * top)) * (H - T - B);
@@ -201,215 +334,330 @@
       g += `<text x="${sx(d).toFixed(1)}" y="${H - 6}" text-anchor="middle">${d.toLocaleDateString("de-DE", { month: "short", year: "2-digit" })}</text>`;
     }
     const dots = pts.map((t) => {
-      const col = t.ret >= 0 ? "var(--green-dot)" : "var(--red-dot)";
-      const sell = t.type !== "Kauf";
+      const col = t.ret >= 0 ? "var(--green-dot)" : "var(--red-dot)", sell = t.type !== "Kauf";
       return `<circle cx="${sx(t.date).toFixed(1)}" cy="${sy(t.ret).toFixed(1)}" r="4.5" fill="${sell ? "var(--card)" : col}" stroke="${col}" stroke-width="${sell ? 2 : 0}" fill-opacity="${sell ? 1 : 0.85}"><title>${esc(t.ticker)} ${esc(t.type)} ${fmtDate(t.date)}: ${pct(t.ret)}</title></circle>`;
     }).join("");
     return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Rendite der einzelnen Trades nach Handelsdatum">${g}${dots}</svg>
       <div class="legend"><span><i style="background:var(--green-dot)"></i>Kauf</span><span><i style="border:2px solid var(--green-dot);width:9px;height:9px"></i>Verkauf</span><span>Grün im Plus, Rot im Minus</span></div>`;
   }
-
-  // ---------------------------------------------------------------- sheet
-  const sheet = $("sheet"), scrim = $("scrim");
-  let sheetY = 0, sheetAnim = null, sheetOpen = false, lastFocus = null;
-  const sheetH = () => sheet.getBoundingClientRect().height || innerHeight;
-  const setY = (y) => {
-    sheetY = y;
-    sheet.style.transform = `translateY(${y}px)`;
-    scrim.style.opacity = String(Math.max(0, Math.min(1, 1 - y / sheetH())));
-  };
-  function animateSheet(to, { velocity, damping = 1, response = 0.4, done } = {}) {
-    const vel = velocity ?? (sheetAnim ? sheetAnim.velocity() : 0);
-    sheetAnim && sheetAnim.stop();
-    sheetAnim = spring({ from: sheetY, to, velocity: vel, damping, response, onUpdate: setY, onDone: () => { sheetAnim = null; done && done(); } });
-  }
-
-  function fillSheet(name) {
+  function openMember(name) {
     const trades = S.byMember.get(name) || [];
     const m = S.perfByMember.get(name);
     const any = trades[0] || {};
     const info = m || { member: name, party: any.party, chamber: any.chamber, state: any.state, district: any.district };
-    const pc = partyCode(info.party);
-    $("sheetAvatar").className = `avatar big ${pc}`;
-    $("sheetAvatar").textContent = initials(name);
-    $("sheetName").textContent = name;
-    $("sheetMeta").textContent = `${partyName(info.party)} · ${where(info)}`;
-    $("sheetMetrics").innerHTML = m ? `
+    const metrics = m ? `<div class="metrics">
       <div class="metric"><div class="k">Ø Rendite</div><div class="v ${cls(m.avg_ret)}">${pct(m.avg_ret)}</div><div class="s">je Trade, 12 Monate</div></div>
       <div class="metric"><div class="k">vs. S&amp;P 500</div><div class="v ${cls(m.avg_excess)}">${pct(m.avg_excess)}</div><div class="s">Überrendite je Trade</div></div>
       <div class="metric"><div class="k">Trefferquote</div><div class="v">${Math.round(m.hit_rate * 100)} %</div><div class="s">Trades im Plus</div></div>
-      <div class="metric"><div class="k">Trades</div><div class="v">${m.n}</div><div class="s">${m.buys} Käufe · ${m.sells} Verkäufe</div></div>`
-      : `<div class="metric" style="grid-column:1/-1"><div class="k">Bewertung</div><div class="s" style="white-space:normal">Keine Aktientrades mit Kursdaten in den letzten 12 Monaten.</div></div>`;
-    const cutoff = S.perf ? S.perf.window_start : "";
-    $("sheetChart").innerHTML = S.perf ? chart(trades.filter((t) => t.date >= cutoff), S.perf) : "";
+      <div class="metric"><div class="k">Trades</div><div class="v">${m.n}</div><div class="s">${m.buys} Käufe · ${m.sells} Verkäufe</div></div></div>`
+      : `<div class="metrics"><div class="metric" style="grid-column:1/-1"><div class="k">Bewertung</div><div class="s" style="white-space:normal">Keine Aktientrades mit Kursdaten in den letzten 12 Monaten.</div></div></div>`;
     const hist = [...trades].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-    $("sheetHistHead").textContent = `Historie · ${hist.length.toLocaleString("de-DE")} Transaktionen`;
-    $("sheetHist").innerHTML = hist.slice(0, 300).map((t) => tradeRow(t, { showMember: false })).join("") +
-      (hist.length > 300 ? `<li class="empty">Die ältesten ${hist.length - 300} Transaktionen sind ausgeblendet.</li>` : "");
-    $("sheetScroll").scrollTop = 0;
+    const chart = S.perf ? `<h3 class="section-head">Rendite je Trade seit Handelstag</h3><div class="card chart-card">${scatter(trades.filter((t) => t.date >= S.perf.window_start), S.perf)}</div>` : "";
+    openSheet({
+      key: "politiker:" + name, avatar: initials(name), avatarCls: partyCode(info.party), title: name,
+      meta: `${partyName(info.party)} · ${where(info)}`,
+      body: metrics + chart + `<h3 class="section-head">Historie · ${hist.length.toLocaleString("de-DE")} Transaktionen</h3><ol class="list trades">${hist.slice(0, 300).map((t) => tradeRow(t, { showMember: false })).join("")}${hist.length > 300 ? `<li class="empty">Die ältesten ${hist.length - 300} Transaktionen sind ausgeblendet.</li>` : ""}</ol>`,
+    });
   }
-
-  function openSheet(name) {
-    S.sheetMember = name;
-    fillSheet(name);
-    if (!sheetOpen) {
-      lastFocus = document.activeElement;
-      sheet.hidden = false; scrim.hidden = false;
-      if (!sheetAnim) setY(sheetH());
-      document.documentElement.style.overflow = "hidden";
-    }
-    sheetOpen = true;
-    animateSheet(0, { damping: 1, response: 0.42 });
-    sheet.focus({ preventScroll: true });
-    saveUrl();
-  }
-  function closeSheet(velocity) {
-    if (!sheetOpen) return;
-    sheetOpen = false;
-    S.sheetMember = "";
-    document.documentElement.style.overflow = "";
-    animateSheet(sheetH(), { velocity, damping: 1, response: 0.36, done: () => { if (!sheetOpen) { sheet.hidden = true; scrim.hidden = true; } } });
-    lastFocus && lastFocus.focus && lastFocus.focus({ preventScroll: true });
-    saveUrl();
-  }
-
-  // Drag to dismiss: 1:1 tracking, velocity handoff, projected end point decides.
-  (() => {
-    let drag = null;
-    const start = (e) => {
-      if (e.button !== 0 || e.target.closest(".close, a")) return;
-      const inScroll = e.target.closest(".sheet-scroll");
-      if (inScroll && $("sheetScroll").scrollTop > 0) return;
-      drag = { id: e.pointerId, y0: e.clientY, s0: sheetY, hist: [[e.timeStamp, e.clientY]], active: !inScroll };
-      if (sheetAnim) { drag.s0 = sheetY; sheetAnim.stop(); sheetAnim = null; } // grab mid flight
-    };
-    const move = (e) => {
-      if (!drag || e.pointerId !== drag.id) return;
-      const dy = e.clientY - drag.y0;
-      if (!drag.active) {
-        if (dy > 10 && $("sheetScroll").scrollTop <= 0) { drag.active = true; drag.y0 = e.clientY; sheet.setPointerCapture(e.pointerId); }
-        else if (Math.abs(dy) > 10) { drag = null; return; }
-        else return;
-      }
-      if (!sheet.hasPointerCapture(e.pointerId)) sheet.setPointerCapture(e.pointerId);
-      const raw = drag.s0 + (e.clientY - drag.y0);
-      setY(raw < 0 ? -rubberband(-raw, sheetH()) : raw);
-      drag.hist.push([e.timeStamp, e.clientY]);
-      if (drag.hist.length > 6) drag.hist.shift();
-      e.preventDefault();
-    };
-    const end = (e) => {
-      if (!drag || e.pointerId !== drag.id) return;
-      const was = drag; drag = null;
-      if (!was.active) { if (sheetY !== 0 && sheetOpen) animateSheet(0); return; }
-      const h = was.hist, a = h[0], b = h[h.length - 1];
-      const v = b[0] - a[0] > 0 ? ((b[1] - a[1]) / (b[0] - a[0])) * 1000 : 0; // px/s
-      const projected = sheetY + project(v);
-      if (projected > sheetH() * 0.45 || v > 1200) closeSheet(v);
-      else animateSheet(0, { velocity: v, damping: 0.8, response: 0.35 });
-    };
-    sheet.addEventListener("pointerdown", start);
-    sheet.addEventListener("pointermove", move);
-    sheet.addEventListener("pointerup", end);
-    sheet.addEventListener("pointercancel", end);
-  })();
-  scrim.addEventListener("click", () => closeSheet());
-  $("sheetClose").addEventListener("click", () => closeSheet());
-  document.addEventListener("keydown", (e) => {
-    if (!sheetOpen) return;
-    if (e.key === "Escape") closeSheet();
-    if (e.key === "Tab") { // keep focus inside the sheet
-      const f = [...sheet.querySelectorAll("button, a, [tabindex]")].filter((x) => x.offsetParent);
-      if (!f.length) return;
-      if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
-      else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
-    }
-  });
-  addEventListener("resize", () => { if (!sheetOpen && !sheet.hidden) setY(sheetH()); });
-
-  // ---------------------------------------------------------------- view switching
-  let viewSeg;
-  function setView(v, push = true) {
-    S.view = v;
-    $("viewRank").hidden = v !== "rank";
-    $("viewTrades").hidden = v !== "trades";
-    $("title").textContent = v === "rank" ? "Rangliste" : "Transaktionen";
-    $("barTitle").textContent = v === "rank" ? "Rangliste" : "Transaktionen";
-    if (push) saveUrl();
-    requestAnimationFrame(() => document.querySelectorAll(".segmented").forEach((s) => s._api && s._api.relayout()));
-  }
-
-  // ---------------------------------------------------------------- events
-  document.addEventListener("click", (e) => {
-    const t = e.target.closest("[data-ticker]");
-    if (t) {
-      if (sheetOpen) closeSheet();
-      $("q").value = t.dataset.ticker; $("period").value = "0";
-      viewSeg.set("trades"); setView("trades"); applyTrades();
-      scrollTo({ top: 0, behavior: reduceMotion.matches ? "auto" : "smooth" });
-      return;
-    }
-    const m = e.target.closest("[data-member]");
-    if (m && !e.target.closest("a")) openSheet(m.dataset.member);
-  });
-  const bind = (id, key, fn) => { const el = $(id); el._api = segmented(el, (v) => { S[key] = v; fn(); saveUrl(); }); return el._api; };
-  viewSeg = segmented(document.querySelector(".bar .segmented"), (v) => { setView(v); scrollTo({ top: 0 }); });
-  document.querySelector(".bar .segmented")._api = viewSeg;
-  bind("rankSort", "rankSort", renderRank);
-  bind("rankParty", "rankParty", () => { renderRank(); });
-  bind("rankChamber", "rankChamber", renderRank);
-  bind("tType", "tType", applyTrades);
-  bind("tChamber", "tChamber", applyTrades);
-  let timer;
-  $("rankQ").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(renderRank, 120); });
-  $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { applyTrades(); saveUrl(); }, 150); });
+  segmented($("kongressMode"), (v) => { S.kMode = v; $("kRank").hidden = v !== "rank"; $("kTrades").hidden = v !== "trades"; requestAnimationFrame(relayoutAll); });
+  segmented($("rankSort"), (v) => { S.rankSort = v; renderRank(); });
+  segmented($("rankParty"), (v) => { S.rankParty = v; renderRank(); });
+  segmented($("rankChamber"), (v) => { S.rankChamber = v; renderRank(); });
+  segmented($("tType"), (v) => { S.tType = v; applyTrades(); });
+  segmented($("tChamber"), (v) => { S.tChamber = v; applyTrades(); });
+  const timers = {};
+  const debounce = (fn, ms = 140) => { const id = Math.random(); return () => { clearTimeout(timers[id]); timers[id] = setTimeout(fn, ms); }; };
+  $("rankQ").addEventListener("input", debounce(renderRank));
+  $("q").addEventListener("input", debounce(applyTrades));
   $("period").addEventListener("change", applyTrades);
   $("tickerOnly").addEventListener("change", applyTrades);
   $("more").addEventListener("click", () => { S.shown += 60; renderTrades(); });
 
-  const bar = $("bar");
-  const onScroll = () => bar.classList.toggle("scrolled", scrollY > 48);
-  addEventListener("scroll", onScroll, { passive: true });
-  addEventListener("resize", () => document.querySelectorAll(".segmented").forEach((s) => s._api && s._api.relayout()));
+  // ================================================================ INVESTOREN
+  const statusPill = (h) => {
+    const map = { Neu: "new", Aufgestockt: "add", Reduziert: "cut", Verkauft: "out", Unverändert: "same" };
+    const chg = h.change != null && h.status !== "Unverändert" && h.status !== "Neu" ? " " + pct(h.change) : "";
+    return `<span class="pill ${map[h.status] || "same"}">${esc(h.status)}${chg}</span>`;
+  };
+  const staleNote = (i, latest) => {
+    if (i.notice_period) return `Seit ${fmtDate(i.notice_period)} meldet ein anderes Unternehmen die Positionen (13F‑NT)`;
+    if (latest && (new Date(latest) - new Date(i.period)) / 864e5 > 80) return `Keine neuere 13F Meldung als ${fmtDate(i.period)}`;
+    return "";
+  };
+  function initInvestors(d) {
+    S.inst = d;
+    if (!d || !d.investors.length) { subtitles.investoren = "Noch keine 13F Daten vorhanden"; $("invList").innerHTML = `<li class="empty">Die 13F Daten werden beim nächsten Lauf geladen.</li>`; return; }
+    const latest = d.investors.map((i) => i.period).sort().pop();
+    subtitles.investoren = `13F Meldungen bei der SEC · Stichtag ${fmtDate(latest)}`;
+    $("invHead").textContent = `${d.investors.length} Investoren`;
+    $("invList").innerHTML = [...d.investors].sort((a, b) => b.value - a.value).map((i) => `<li><button type="button" class="row" data-investor="${esc(i.key)}" style="grid-template-columns:40px minmax(0,1fr) auto 14px;padding-left:14px">
+      <span class="avatar inst" aria-hidden="true">${esc(initials(i.name))}</span>
+      <span class="stack"><span class="name">${esc(i.name)}</span><span class="meta">${esc(i.manager)}</span><span class="meta">${money(i.value)} · ${i.positions.toLocaleString("de-DE")} Positionen · Stichtag ${fmtDate(i.period)}</span>${staleNote(i, latest) ? `<span class="meta late">${staleNote(i, latest)}</span>` : ""}</span>
+      <span class="ret"><span class="pct ${cls(i.since_period)}">${pct(i.since_period)}</span><span class="vs">seit Stichtag</span></span>${chevron}</button></li>`).join("");
+  }
+  function holdingRow(h, maxW) {
+    const name = titleCase(h.issuer) + (h.put_call ? ` (${h.put_call === "Put" ? "Put" : "Call"} Option)` : "");
+    const right = h.status === "Verkauft"
+      ? `<div class="amt">${money(h.value)}</div><div class="sub">im Vorquartal</div>`
+      : `<div class="amt">${money(h.value)}</div><div class="sub">${h.since != null ? `<span class="${cls(h.since)}">${pct(h.since)}</span> seit Stichtag` : nf1.format((h.weight || 0) * 100) + " % Anteil"}</div>`;
+    return `<li class="hrow"><div class="top" style="min-width:0;display:flex;gap:8px;align-items:baseline">${h.ticker ? `<span class="tk">${esc(h.ticker)}</span>` : ""}${statusPill(h)}<span class="asset">${esc(name)}</span></div>
+      <div class="right" style="grid-row:span 2;text-align:right">${right}</div>
+      <div class="sub">${h.status !== "Verkauft" ? `${nf1.format((h.weight || 0) * 100)} % des Portfolios · ` : ""}${nf0.format(h.shares)} Stück${h.status !== "Verkauft" ? `<div class="wbar"><i style="width:${Math.min(100, ((h.weight || 0) / maxW) * 100)}%"></i></div>` : ""}</div></li>`;
+  }
+  function openInvestor(key) {
+    const i = S.inst.investors.find((x) => x.key === key);
+    if (!i) return;
+    const maxW = Math.max(...i.holdings.map((h) => h.weight || 0), 0.0001);
+    const buys = i.holdings.filter((h) => h.status === "Neu" || h.status === "Aufgestockt").sort((a, b) => b.value - a.value);
+    const cuts = i.holdings.filter((h) => h.status === "Reduziert").sort((a, b) => b.value - a.value).concat(i.exits);
+    const list = (arr, empty) => (arr.length ? arr.map((h) => holdingRow(h, maxW)).join("") : `<li class="empty">${empty}</li>`);
+    const c = i.counts || {};
+    openSheet({
+      key: "investor:" + key, avatar: initials(i.name), avatarCls: "inst", title: i.name, meta: `${i.manager} · Stichtag ${fmtDate(i.period)} · gemeldet ${fmtDate(i.filed)}`,
+      body: `<div class="metrics">
+        <div class="metric"><div class="k">Portfoliowert</div><div class="v">${money(i.value)}</div><div class="s">US Aktien laut 13F</div></div>
+        <div class="metric"><div class="k">Positionen</div><div class="v">${i.positions.toLocaleString("de-DE")}</div><div class="s">am ${fmtDate(i.period)}</div></div>
+        <div class="metric"><div class="k">Seit Stichtag</div><div class="v ${cls(i.since_period)}">${pct(i.since_period)}</div><div class="s">Top 60, gewichtet</div></div>
+        <div class="metric"><div class="k">Vorquartal</div><div class="v" style="font-size:1.0625rem;line-height:1.9">${fmtDate(i.prev_period)}</div><div class="s">Vergleichsbasis</div></div></div>
+        ${staleNote(i, S.inst.investors.map((x) => x.period).sort().pop()) ? `<div class="card note-card warn"><p>${staleNote(i, S.inst.investors.map((x) => x.period).sort().pop())}. Die Daten unten zeigen deshalb einen älteren Stand.</p></div>` : ""}
+        <div class="chips-row"><span class="chip-s"><b>${c.Neu || 0}</b> neu</span><span class="chip-s"><b>${c.Aufgestockt || 0}</b> aufgestockt</span><span class="chip-s"><b>${c.Reduziert || 0}</b> reduziert</span><span class="chip-s"><b>${c.Verkauft || 0}</b> verkauft</span></div>
+        <div class="controls" style="margin-top:16px"><div class="segmented small" id="invSeg" role="radiogroup" aria-label="Ansicht">
+          <button type="button" data-v="top" aria-pressed="true">Größte Positionen</button><button type="button" data-v="buy" aria-pressed="false">Käufe</button><button type="button" data-v="sell" aria-pressed="false">Verkäufe</button></div></div>
+        <ol class="list trades" id="invTop">${list(i.holdings.slice(0, 60), "Keine Positionen.")}</ol>
+        <ol class="list trades" id="invBuy" hidden>${list(buys.slice(0, 80), "Keine Käufe gegenüber dem Vorquartal.")}</ol>
+        <ol class="list trades" id="invSell" hidden>${list(cuts.slice(0, 80), "Keine Verkäufe gegenüber dem Vorquartal.")}</ol>
+        <p class="footnote">Werte zum Stichtag laut Meldung. Die Kursentwicklung seit dem Stichtag beruht auf Schlusskursen von Yahoo Finance. <a href="${esc(i.source)}" target="_blank" rel="noopener">Alle 13F Meldungen bei der SEC</a></p>`,
+      after: () => segmented($("invSeg"), (v) => { $("invTop").hidden = v !== "top"; $("invBuy").hidden = v !== "buy"; $("invSell").hidden = v !== "sell"; }),
+    });
+  }
 
-  // ---------------------------------------------------------------- URL state
+  // ================================================================ INSIDER
+  function initInsider(d) {
+    S.ins = d;
+    if (!d || !d.trades.length) { subtitles.insider = "Noch keine Insiderdaten vorhanden"; $("insList").innerHTML = `<li class="empty">Die Insiderkäufe werden beim nächsten Lauf geladen.</li>`; $("insMore").hidden = true; return; }
+    d.trades.forEach((t) => (t._search = `${t.issuer} ${t.ticker} ${t.owner}`.toLowerCase()));
+    subtitles.insider = updatedText(d.updated, " · Formular 4 bei der SEC");
+    const since30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const recent = d.trades.filter((t) => t.filed >= since30);
+    const vol = recent.reduce((s, t) => s + t.value, 0);
+    const biggest = [...recent].sort((a, b) => b.value - a.value)[0];
+    const groups = new Map(); // at least two different insiders buying the same stock within 30 days
+    for (const t of recent) {
+      const k = t.ticker || t.issuer;
+      if (!groups.has(k)) groups.set(k, { key: k, ticker: t.ticker, issuer: t.issuer, owners: new Set(), value: 0, last: "", since: null });
+      const g = groups.get(k); g.owners.add(t.owner); g.value += t.value;
+      if (t.date > g.last) { g.last = t.date; g.since = t.since; }
+    }
+    const clusters = [...groups.values()].filter((g) => g.owners.size >= 2).sort((a, b) => b.owners.size - a.owners.size || b.value - a.value);
+    $("insSummary").innerHTML = `
+      <div class="tile"><div class="k">Käufe in 30 Tagen</div><div class="v">${recent.length.toLocaleString("de-DE")}</div><div class="s">zusammen ${money(vol)}</div></div>
+      ${biggest ? `<div class="tile link" data-cluster="${esc(biggest.ticker || biggest.issuer)}"><div class="k">Größter Kauf</div><div class="v">${money(biggest.value)}</div><div class="s">${esc(biggest.ticker || "")} · ${esc(titleCase(biggest.owner))}</div></div>` : ""}
+      <div class="tile"><div class="k">Mehrere Insider</div><div class="v">${clusters.length}</div><div class="s">Aktien mit Käufen von 2 oder mehr Insidern</div></div>`;
+    $("clusterList").innerHTML = clusters.length ? clusters.slice(0, 12).map((g) => `<li><button type="button" class="row" data-cluster="${esc(g.key)}" style="grid-template-columns:40px minmax(0,1fr) auto 14px;padding-left:14px">
+      <span class="avatar co" aria-hidden="true">${esc((g.ticker || initials(g.issuer)).slice(0, 4))}</span>
+      <span class="stack"><span class="name">${esc(titleCase(g.issuer))}</span><span class="meta">${g.owners.size} Insider · zuletzt ${fmtDate(g.last)}</span></span>
+      <span class="ret"><span class="pct">${money(g.value)}</span><span class="vs">${g.since != null ? `<span class="${cls(g.since)}">${pct(g.since)}</span> seit Kauf` : "gekauft"}</span></span>${chevron}</button></li>`).join("")
+      : `<li class="empty">In den letzten 30 Tagen haben keine zwei Insider dieselbe Aktie gekauft.</li>`;
+    renderInsider();
+  }
+  function insRow(t) {
+    return `<li class="trow"><div class="top">${t.ticker ? `<span class="tk">${esc(t.ticker)}</span>` : ""}<span class="asset">${esc(titleCase(t.issuer))}</span></div>
+      <div class="right"><div class="amt" style="font-weight:600">${money(t.value)}</div><div class="sub">${t.since != null ? `<span class="${cls(t.since)}">${pct(t.since)}</span> seit Kauf` : `${nf0.format(t.shares)} × ${nf2.format(t.price)} $`}</div></div>
+      <div class="sub">${esc(titleCase(t.owner))}${t.role ? ` · ${esc(t.role)}` : ""} · ${fmtDate(t.date)} · <a href="${esc(t.source)}" target="_blank" rel="noopener">Formular 4</a></div></li>`;
+  }
+  function renderInsider() {
+    if (!S.ins || !S.ins.trades.length) return;
+    const q = $("insQ").value.trim().toLowerCase();
+    const r = S.ins.trades.filter((t) => t.value >= S.insMin && (!q || t._search.includes(q)));
+    $("insCount").textContent = `${r.length.toLocaleString("de-DE")} Insiderkäufe seit ${fmtDate(S.ins.days[0])}`;
+    $("insList").innerHTML = r.length ? r.slice(0, S.insShown).map(insRow).join("") : `<li class="empty">Keine Käufe für diese Auswahl.</li>`;
+    $("insMore").hidden = S.insShown >= r.length;
+  }
+  function openCluster(key) {
+    const rows = S.ins.trades.filter((t) => (t.ticker || t.issuer) === key).sort((a, b) => b.date.localeCompare(a.date));
+    if (!rows.length) return;
+    const total = rows.reduce((s, t) => s + t.value, 0);
+    const owners = new Set(rows.map((t) => t.owner)).size;
+    openSheet({
+      key: "insider:" + key, avatar: (rows[0].ticker || initials(rows[0].issuer)).slice(0, 4), avatarCls: "co", title: titleCase(rows[0].issuer),
+      meta: `${rows[0].ticker ? rows[0].ticker + " · " : ""}${owners} Insider · ${rows.length} Käufe`,
+      body: `<div class="metrics"><div class="metric"><div class="k">Volumen</div><div class="v">${money(total)}</div><div class="s">alle Käufe</div></div>
+        <div class="metric"><div class="k">Insider</div><div class="v">${owners}</div><div class="s">verschiedene Personen</div></div>
+        <div class="metric"><div class="k">Seit Kauf</div><div class="v ${cls(rows[0].since)}">${pct(rows[0].since)}</div><div class="s">letzter Kauf</div></div>
+        <div class="metric"><div class="k">Letzter Kauf</div><div class="v" style="font-size:1.0625rem;line-height:1.9">${fmtDate(rows[0].date)}</div><div class="s">Handelstag</div></div></div>
+        <h3 class="section-head">Käufe</h3><ol class="list trades">${rows.map(insRow).join("")}</ol>`,
+    });
+  }
+  segmented($("insMin"), (v) => { S.insMin = +v; S.insShown = 60; renderInsider(); });
+  $("insQ").addEventListener("input", debounce(() => { S.insShown = 60; renderInsider(); }));
+  $("insMore").addEventListener("click", () => { S.insShown += 60; renderInsider(); });
+
+  // ================================================================ TRUMP
+  function initTrump(d) {
+    S.trump = d;
+    if (!d || !d.reports.length) { subtitles.trump = "Noch keine Berichte vorhanden"; $("trumpList").innerHTML = `<li class="empty">Die Berichte werden beim nächsten Lauf geladen.</li>`; $("trumpMore").hidden = true; return; }
+    S.trumpTx = [];
+    d.reports.forEach((r) => r.transactions.forEach((t) => S.trumpTx.push({ ...t, report: r.url, filed: r.filed, _search: (t.asset || "").toLowerCase() })));
+    S.trumpTx.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    subtitles.trump = updatedText(d.updated, " · OGE Formular 278‑T");
+    const buys = S.trumpTx.filter((t) => t.type === "Kauf"), sells = S.trumpTx.filter((t) => t.type === "Verkauf");
+    const mid = (t) => (t.amount_min == null ? 0 : t.amount_max == null ? t.amount_min : (t.amount_min + t.amount_max) / 2);
+    $("trumpSummary").innerHTML = `
+      <div class="tile"><div class="k">Erkannte Transaktionen</div><div class="v">${S.trumpTx.length.toLocaleString("de-DE")}</div><div class="s">aus ${d.reports.length} Berichten</div></div>
+      <div class="tile"><div class="k">Käufe</div><div class="v">${buys.length.toLocaleString("de-DE")}</div><div class="s">geschätzt ${money(buys.reduce((s, t) => s + mid(t), 0))}</div></div>
+      <div class="tile"><div class="k">Verkäufe</div><div class="v">${sells.length.toLocaleString("de-DE")}</div><div class="s">geschätzt ${money(sells.reduce((s, t) => s + mid(t), 0))}</div></div>`;
+    $("trumpReports").innerHTML = d.reports.map((r) => `<li class="trow"><div class="top"><span class="tk">${fmtDate(r.filed)}</span><span class="asset">Periodic Transaction Report</span></div>
+      <div class="right"><a href="${esc(r.url)}" target="_blank" rel="noopener">PDF öffnen</a></div><div class="sub">${r.transactions.length} Transaktionen erkannt</div></li>`).join("");
+    S.trumpShown = 60; renderTrump();
+  }
+  function renderTrump() {
+    if (!S.trumpTx) return;
+    const q = $("trumpQ").value.trim().toLowerCase();
+    const r = S.trumpTx.filter((t) => (!S.trumpType || t.type === S.trumpType) && (!q || t._search.includes(q)));
+    $("trumpCount").textContent = `${r.length.toLocaleString("de-DE")} Transaktionen`;
+    $("trumpList").innerHTML = r.length ? r.slice(0, S.trumpShown).map((t) => `<li class="trow"><div class="top"><span class="pill ${typeClass(t.type)}">${esc(t.type)}</span><span class="asset wrap2" style="color:var(--label);font-size:.9375rem" title="${esc(t.asset)}">${esc(t.asset)}</span></div>
+      <div class="right"><div class="amt">${amount(t)}</div></div><div class="sub">${fmtDate(t.date)} · gemeldet ${fmtDate(t.filed)} · <a href="${esc(t.report)}" target="_blank" rel="noopener">Bericht</a></div></li>`).join("") : `<li class="empty">Keine Transaktionen für diese Auswahl.</li>`;
+    $("trumpMore").hidden = S.trumpShown >= r.length;
+  }
+  segmented($("trumpType"), (v) => { S.trumpType = v; S.trumpShown = 60; renderTrump(); });
+  $("trumpQ").addEventListener("input", debounce(() => { S.trumpShown = 60; renderTrump(); }));
+  $("trumpMore").addEventListener("click", () => { S.trumpShown += 60; renderTrump(); });
+
+  // ================================================================ MÄRKTE
+  const RANGES = [["1T", 0], ["1W", 7], ["1M", 30], ["1J", 365], ["5J", 1830]];
+  const RANGE_TEXT = { "1T": "heute", "1W": "in einer Woche", "1M": "in einem Monat", "1J": "in einem Jahr", "5J": "in fünf Jahren" };
+  const rangeChange = (m) => ({ "1T": m.change_1d, "1W": m.change_1w, "1M": m.change_1m, "1J": m.change_1y, "5J": m.change_5y }[S.mRange]);
+  const fmtPrice = (m, v) => (v == null ? "–" : m.unit.startsWith("$") ? nf2.format(v) + " $" : nf2.format(v));
+  function seriesFor(m, range) {
+    if (range === "1T") return (m.intraday || []).slice();
+    const days = RANGES.find((r) => r[0] === range)[1];
+    const last = m.history[m.history.length - 1];
+    const cut = new Date(new Date(last[0]) - days * 864e5).toISOString().slice(0, 10);
+    const s = m.history.filter(([d]) => d >= cut);
+    if (s.length && s[s.length - 1][1] !== m.price) s.push([m.time || last[0], m.price]);
+    return s;
+  }
+  function spark(m) {
+    const s = seriesFor(m, "1M").map((p) => p[1]);
+    if (s.length < 2) return "";
+    const W = 160, H = 44, lo = Math.min(...s), hi = Math.max(...s), span = hi - lo || 1;
+    const pts = s.map((v, i) => `${((i / (s.length - 1)) * W).toFixed(1)},${(H - 3 - ((v - lo) / span) * (H - 6)).toFixed(1)}`).join(" ");
+    const col = s[s.length - 1] >= s[0] ? "var(--green-dot)" : "var(--red-dot)";
+    return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  const chgPill = (x) => `<span class="chg ${x == null ? "flat" : x > 0.0005 ? "up" : x < -0.0005 ? "down" : "flat"}">${pct(x)}</span>`;
+  function initMarkets(d) {
+    S.markets = d;
+    if (!d || !d.markets.length) { subtitles.maerkte = "Noch keine Kursdaten vorhanden"; return; }
+    subtitles.maerkte = updatedText(d.updated, " · stündliche Aktualisierung");
+    $("mNote").textContent = "Kurse von Yahoo Finance. Indizes in Punkten, Gold und Silber als Terminkontrakt je Feinunze in US Dollar, Kryptowährungen in US Dollar. Die Seite wird jede Stunde aktualisiert, am Wochenende handeln nur Kryptowährungen. Zum Abfahren des Diagramms mit dem Finger oder der Maus über die Kurve fahren.";
+    renderMarketGrid(); renderMarketDetail();
+  }
+  function renderMarketGrid() {
+    $("mGrid").innerHTML = S.markets.markets.map((m) => `<button type="button" class="mcard" data-market="${esc(m.symbol)}" aria-pressed="${m.symbol === S.mSel}">
+      <span class="mname"><span>${esc(m.name)}</span>${chgPill(m.change_1d)}</span><span class="mkind">${esc(m.kind)}</span>
+      <span class="mprice">${fmtPrice(m, m.price)}</span>${spark(m)}</button>`).join("");
+  }
+  function renderMarketDetail() {
+    const m = S.markets.markets.find((x) => x.symbol === S.mSel) || S.markets.markets[0];
+    S.mSel = m.symbol;
+    const rc = rangeChange(m);
+    $("mDetail").innerHTML = `<div class="md-head"><div><div class="md-name">${esc(m.name)}</div><div class="md-unit">${esc(m.kind)} · ${esc(m.unit)}</div></div>
+      <div class="segmented small" id="mRange" role="radiogroup" aria-label="Zeitraum">${RANGES.map(([r]) => `<button type="button" data-v="${r}" aria-pressed="${r === S.mRange}">${r}</button>`).join("")}</div></div>
+      <div class="md-price" id="mdPrice">${fmtPrice(m, m.price)}</div>
+      <div class="md-change ${cls(rc)}" id="mdChange">${pct(rc)} <span style="color:var(--label-2);font-weight:400">${RANGE_TEXT[S.mRange]}</span></div>
+      <div class="md-scrub" id="mdScrub">${m.time ? "Stand " + new Date(m.time).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " Uhr" : ""}</div>
+      <div class="md-chart" id="mdChart"></div>
+      <div class="md-stats">
+        <div><div class="k">Vortag</div><div class="v">${fmtPrice(m, m.prev_close)}</div></div>
+        <div><div class="k">Seit Jahresbeginn</div><div class="v ${cls(m.change_ytd)}">${pct(m.change_ytd)}</div></div>
+        <div><div class="k">1 Jahr</div><div class="v ${cls(m.change_1y)}">${pct(m.change_1y)}</div></div>
+        <div><div class="k">5 Jahre</div><div class="v ${cls(m.change_5y)}">${pct(m.change_5y)}</div></div>
+        <div><div class="k">52W Hoch</div><div class="v">${fmtPrice(m, m.high_52w)}</div></div>
+        <div><div class="k">52W Tief</div><div class="v">${fmtPrice(m, m.low_52w)}</div></div></div>`;
+    segmented($("mRange"), (v) => { S.mRange = v; renderMarketDetail(); });
+    drawMarketChart(m);
+  }
+  function drawMarketChart(m) {
+    const box = $("mdChart");
+    if (!box) return;
+    const s = seriesFor(m, S.mRange);
+    if (s.length < 2) { box.innerHTML = `<p class="empty">Für diesen Zeitraum liegen keine Kurse vor.</p>`; return; }
+    const W = Math.max(300, box.clientWidth || 640), H = 230, L = 4, R = 58, T = 10, B = 24;
+    const vals = s.map((p) => p[1]), lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo) * 0.08 || hi * 0.01;
+    const y0 = lo - pad, y1 = hi + pad;
+    const sx = (i) => L + (i / (s.length - 1)) * (W - L - R);
+    const sy = (v) => T + ((y1 - v) / (y1 - y0)) * (H - T - B);
+    const ref = S.mRange === "1T" && m.prev_close ? m.prev_close : vals[0];
+    const col = vals[vals.length - 1] >= ref ? "var(--green-dot)" : "var(--red-dot)";
+    const line = s.map((p, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)},${sy(p[1]).toFixed(1)}`).join("");
+    const area = `${line}L${sx(s.length - 1).toFixed(1)},${H - B}L${sx(0).toFixed(1)},${H - B}Z`;
+    let grid = "";
+    for (let k = 0; k <= 3; k++) {
+      const v = y0 + ((y1 - y0) * k) / 3, y = sy(v).toFixed(1);
+      grid += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke-width="1"/><text x="${W - R + 6}" y="${(+y + 4).toFixed(1)}">${v >= 100 ? nf0.format(v) : nf2.format(v)}</text>`;
+    }
+    const lbl = (d) => (S.mRange === "1T" ? new Date(d).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })
+      : new Date(d.length === 10 ? d + "T00:00:00" : d).toLocaleDateString("de-DE", S.mRange === "5J" ? { year: "numeric" } : S.mRange === "1J" ? { month: "short", year: "2-digit" } : { day: "2-digit", month: "2-digit" }));
+    for (const f of [0, 0.5, 1]) {
+      const i = Math.round(f * (s.length - 1));
+      grid += `<text x="${sx(i).toFixed(1)}" y="${H - 6}" text-anchor="${f === 0 ? "start" : f === 1 ? "end" : "middle"}">${lbl(s[i][0])}</text>`;
+    }
+    const prevLine = S.mRange === "1T" && m.prev_close && m.prev_close >= y0 && m.prev_close <= y1 ? `<line x1="${L}" x2="${W - R}" y1="${sy(m.prev_close).toFixed(1)}" y2="${sy(m.prev_close).toFixed(1)}" stroke="var(--label-3)" stroke-dasharray="3 4"/>` : "";
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="height:${H}px" role="img" aria-label="Kursverlauf ${esc(m.name)}">
+      <defs><linearGradient id="mGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+      ${grid}${prevLine}<path d="${area}" fill="url(#mGrad)"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>
+      <g id="mdCursor" opacity="0"><line id="mdCurLine" y1="${T}" y2="${H - B}" stroke="var(--label-2)" stroke-width="1"/><circle id="mdCurDot" r="5" fill="${col}" stroke="var(--card)" stroke-width="2"/></g></svg>`;
+    const svg = box.querySelector("svg"), cur = $("mdCursor");
+    const base = { price: $("mdPrice").innerHTML, change: $("mdChange").innerHTML, cls: $("mdChange").className, scrub: $("mdScrub").textContent };
+    const show = (clientX) => { // 1:1 tracking while scrubbing, like the Stocks app
+      const r = svg.getBoundingClientRect();
+      const x = ((clientX - r.left) / r.width) * W;
+      const i = Math.max(0, Math.min(s.length - 1, Math.round(((x - L) / (W - L - R)) * (s.length - 1))));
+      cur.setAttribute("opacity", "1");
+      $("mdCurLine").setAttribute("x1", sx(i)); $("mdCurLine").setAttribute("x2", sx(i));
+      $("mdCurDot").setAttribute("cx", sx(i)); $("mdCurDot").setAttribute("cy", sy(s[i][1]));
+      $("mdPrice").textContent = fmtPrice(m, s[i][1]);
+      const ch = s[i][1] / ref - 1;
+      $("mdChange").className = "md-change " + cls(ch);
+      $("mdChange").textContent = pct(ch) + (S.mRange === "1T" ? " zum Vortag" : " seit Beginn des Zeitraums");
+      const d = s[i][0];
+      $("mdScrub").textContent = S.mRange === "1T" ? new Date(d).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr" : fmtDate(d.slice(0, 10));
+    };
+    const hide = () => { cur.setAttribute("opacity", "0"); $("mdPrice").innerHTML = base.price; $("mdChange").innerHTML = base.change; $("mdChange").className = base.cls; $("mdScrub").textContent = base.scrub; };
+    let active = false;
+    box.onpointerdown = (e) => { active = true; try { box.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ } show(e.clientX); };
+    box.onpointermove = (e) => { if (active || e.pointerType === "mouse") show(e.clientX); };
+    box.onpointerup = box.onpointercancel = () => { active = false; hide(); };
+    box.onpointerleave = () => { if (!active) hide(); };
+  }
+  addEventListener("resize", debounce(() => { if (S.view === "maerkte" && S.markets) drawMarketChart(S.markets.markets.find((x) => x.symbol === S.mSel)); }, 120));
+
+  // ================================================================ global clicks
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("a")) return;
+    const t = e.target.closest("[data-ticker]");
+    if (t) {
+      if (sheetOpen) closeSheet();
+      $("q").value = t.dataset.ticker; $("period").value = "0";
+      setView("kongress"); $("kongressMode")._api.set("trades", true); applyTrades();
+      return;
+    }
+    const mk = e.target.closest("[data-market]");
+    if (mk) { S.mSel = mk.dataset.market; renderMarketGrid(); renderMarketDetail(); $("mDetail").scrollIntoView({ behavior: reduceMotion.matches ? "auto" : "smooth", block: "nearest" }); return; }
+    const m = e.target.closest("[data-member]"); if (m) return openMember(m.dataset.member);
+    const inv = e.target.closest("[data-investor]"); if (inv) return openInvestor(inv.dataset.investor);
+    const cl = e.target.closest("[data-cluster]"); if (cl) return openCluster(cl.dataset.cluster);
+  });
+
   function saveUrl() {
     const p = new URLSearchParams();
-    if (S.view !== "rank") p.set("ansicht", "transaktionen");
-    if (S.sheetMember) p.set("politiker", S.sheetMember);
-    const q = $("q").value.trim(); if (S.view === "trades" && q) p.set("q", q);
-    try { history.replaceState(null, "", p.toString() ? "?" + p : location.pathname); } catch (_) { /* sandboxed */ }
-  }
-  function loadUrl() {
-    const p = new URLSearchParams(location.search);
-    if (p.get("ansicht") === "transaktionen") { viewSeg.set("trades"); setView("trades", false); }
-    if (p.get("q")) $("q").value = p.get("q");
-    return p.get("politiker");
+    if (S.sheetKey.startsWith("politiker:")) p.set("politiker", S.sheetKey.slice(10));
+    try { history.replaceState(null, "", (p.toString() ? "?" + p : location.pathname) + "#" + S.view); } catch (_) { /* sandboxed viewer */ }
   }
 
-  // ---------------------------------------------------------------- load
-  const getJSON = (u) => fetch(u, { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  Promise.all([getJSON("data/trades.json"), getJSON("data/performance.json")]).then(([d, perf]) => {
-    if (!d) { $("updated").textContent = "Daten konnten nicht geladen werden. Bitte später neu laden."; return; }
-    for (const t of d.trades) {
-      t._search = `${t.member} ${t.ticker} ${t.asset}`.toLowerCase();
-      const dl = t.date && t.filed ? Math.round((new Date(t.filed) - new Date(t.date)) / 864e5) : null;
-      t._delay = dl != null && dl >= 0 ? dl : null;
-      if (!S.byMember.has(t.member)) S.byMember.set(t.member, []);
-      S.byMember.get(t.member).push(t);
-    }
-    S.trades = d.trades;
-    S.perf = perf;
-    if (perf) perf.members.forEach((m) => S.perfByMember.set(m.member, m));
-    const up = new Date(d.updated);
-    $("updated").textContent = `Aktualisiert am ${up.toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" })}${perf ? ` · Kurse vom ${fmtDate(perf.asof)}` : ""}`;
-    const paper = d.filings || [];
-    $("paperSummary").textContent = `Nicht auswertbare Meldungen (${paper.length})`;
-    $("paper").innerHTML = paper.slice(0, 400).map((f) => `<li>${fmtDate(f.filed)} · ${esc(f.member)} · <a href="${esc(f.source)}" target="_blank" rel="noopener">${f.paper ? "Papiermeldung" : "Meldung"}</a></li>`).join("");
-    const who = loadUrl();
-    renderSummary();
-    renderRank();
-    applyTrades();
-    if (who && S.byMember.has(who)) openSheet(who);
-  });
+  // ================================================================ start
+  const startView = location.hash.slice(1);
+  setView(TITLES[startView] ? startView : "kongress", { scroll: false });
+  if (S.view !== "kongress") ensure("kongress");
 })();
