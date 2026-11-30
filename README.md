@@ -6,6 +6,8 @@ Statische Webseite, die die Wertpapiergeschäfte von Mitgliedern des US Kongress
 
 `scraper/fetch.py` lädt neue Meldungen vom House Clerk (PDF) und vom Senate eFD (HTML), wertet sie aus und schreibt sie nach `data/trades.json`. Bereits verarbeitete Meldungen stehen in `data/state.json` und werden beim nächsten Lauf übersprungen.
 
+`scraper/performance.py` lädt für alle Aktientrades der letzten zwölf Monate die Schlusskurse von Yahoo Finance und berechnet je Trade die Rendite seit dem Handelstag sowie den Vergleich mit dem S&P 500 (SPY). Bei Verkäufen zählt die Gegenrichtung. Die Rangliste der Politiker landet in `data/performance.json`.
+
 `index.html`, `style.css` und `app.js` bilden die Webseite. Sie lädt `data/trades.json` direkt im Browser und braucht keinen Server.
 
 `.github/workflows/update.yml` startet den Abruf jeden Tag um 06:17 UTC und committet neue Daten.
@@ -26,5 +28,6 @@ Lokal testen:
 ```bash
 pip install -r scraper/requirements.txt
 python scraper/fetch.py
+python scraper/performance.py
 python -m http.server 8000
 ```
