@@ -447,3 +447,4 @@ table.heat td.hm-empty { color: var(--label-3); }
   table.heat td span { font-size: .625rem; }
   table.heat tbody th { white-space: normal; font-size: .75rem; padding: 4px; }
 }
+.tile .v.sm2 { font-size: 1.0625rem; line-height: 1.9; white-space: normal; }

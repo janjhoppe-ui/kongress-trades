@@ -220,13 +220,14 @@ def main():
             if si.get("change", 0) >= 0.25:
                 txt += f" Die Position ist zuletzt um {model.apct(si['change'])} gestiegen."
             c["reasons"].append((-0.15, txt))
-        score = round(c["insider"] + c["inst"] + c["congress"] + c["tech"] + c["news"], 1)
+        score = round(model.combine(c), 1)
         p0 = close_on(q, c["first"]) if c["first"] else None
         names = [n for n in c["names"] if n]
         reasons = sorted(c["reasons"], key=lambda x: -x[0] if score >= 0 else x[0])
         picks.append({
             "ticker": tk, "name": q["name"] or (names[0] if names else tk), "score": score,
-            "components": {k: round(c[k], 1) for k in ("insider", "inst", "congress", "tech", "news")},
+            "components": {k: round(c[k] * (model.WEIGHTS.get(k, 1.0) if k != "tech" else 1.0), 1) for k in ("insider", "inst", "congress", "tech", "news")},
+            "eligible": model.eligible(flags),
             "reasons": list(dict.fromkeys(x[1] for x in reasons)), "price": t["price"],
             "change_3m": round(t["r3m"], 4) if t["r3m"] is not None else None, "above_200": t["above_200"],
             "dist_200": round(t["price"] / t["sma200"] - 1, 4), "first_signal": c["first"],
@@ -237,7 +238,7 @@ def main():
             "spark": [round(x, 2) for x in closes[-130::2]],
         })
 
-    buys = sorted([p for p in picks if model.rating(p["score"]) and
+    buys = sorted([p for p in picks if model.rating(p["score"]) and p["eligible"] and
                    p["components"]["insider"] + p["components"]["inst"] + p["components"]["congress"] > 0],
                   key=lambda p: -p["score"])[:25]
     for p in buys:

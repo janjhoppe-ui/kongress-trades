@@ -33,6 +33,7 @@ import signals  # noqa: E402
 import ta  # noqa: E402
 
 DATA = Path(__file__).resolve().parent.parent / "data"
+CACHE = DATA / "cache"
 F345_PAGE = "https://www.sec.gov/data-research/sec-markets-data/insider-transactions-data-sets"
 START = dt.date(2025, 3, 1)
 H1, H3 = 21, 63
@@ -203,7 +204,7 @@ def main():
     for comp in snaps.values():
         for tk, c in comp.items():
             pre = c["insider"] + c["inst"] + c["congress"]
-            if pre >= 10 or pre <= -8:
+            if pre >= 5 or pre <= -8:
                 universe.add(tk)
     log(f"insider rows {len(ins_rows)}, 13F filings {len(f13)}, universe {len(universe)}")
     prices = {}
@@ -230,7 +231,7 @@ def main():
             continue
         for tk, c in comp.items():
             pre = c["insider"] + c["inst"] + c["congress"]
-            if not (pre >= 10 or pre <= -8) or tk not in prices:
+            if not (pre >= 5 or pre <= -8) or tk not in prices:
                 continue
             q = prices[tk]
             i = idx_on(q, day)
@@ -241,17 +242,19 @@ def main():
                 continue
             t = ta.technicals(closes)
             tech, _, flags = model.tech_points(t)
-            score = pre + tech
+            score = model.combine({**c, "tech": tech})
             p0 = q["closes"][i]
             b0 = spy["closes"][si]
             o = {"day": day.isoformat(), "ticker": tk, "score": round(score, 1), "insider": c["insider"], "inst": c["inst"],
-                 "congress": c["congress"], "tech": tech, "flags": flags}
+                 "congress": c["congress"], "tech": tech, "flags": {k: v for k, v in flags.items() if k != "parts"},
+                 "parts": flags.get("parts", {}), "eligible": model.eligible(flags)}
             for h, key in ((H1, "r1"), (H3, "r3")):
                 if i + h < len(q["closes"]) and si + h < len(spy["closes"]):
                     o[key] = q["closes"][i + h] / p0 - 1
                     o[key + "_spy"] = spy["closes"][si + h] / b0 - 1
             obs.append(o)
     log(f"observations: {len(obs)}")
+    (CACHE / "bt_obs.json").write_text(json.dumps({"obs": obs, "days": [d.isoformat() for d in days]}, separators=(",", ":")))
 
     def summary(sel, key="r1"):
         xs = [o for o in sel if key in o]
@@ -287,7 +290,7 @@ def main():
     # monthly rebalanced portfolio: top 10 stocks with at least 30 points, otherwise SPY
     curve, eq, eq_spy, months = [], 1.0, 1.0, []
     for day in days:
-        sel = sorted([o for o in obs if o["day"] == day.isoformat() and o["score"] >= 30 and "r1" in o], key=lambda o: -o["score"])[:10]
+        sel = sorted([o for o in obs if o["day"] == day.isoformat() and o["score"] >= 30 and o.get("eligible", True) and "r1" in o], key=lambda o: -o["score"])[:10]
         si = idx_on(spy, day)
         if si is None or si + H1 >= len(spy["closes"]):
             continue
@@ -301,7 +304,8 @@ def main():
     out = {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
            "period": [days[0].isoformat(), curve[-1]["day"] if curve else None], "observations": len(obs),
            "insider_rows": len(ins_rows), "f13_filings": len(f13), "buckets": res_b, "tools": res_t,
-           "curve": curve, "months": months, "runtime_s": round(time.time() - t0)}
+           "curve": curve, "months": months, "runtime_s": round(time.time() - t0),
+           "weights": model.WEIGHTS, "calibration": json.loads((DATA / "calibration.json").read_text()) if (DATA / "calibration.json").exists() else None}
     (DATA / "backtest.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
     log(f"done in {out['runtime_s']} s")
 

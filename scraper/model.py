@@ -2,14 +2,20 @@
 Every function returns points and a list of (weight, sentence) reasons in German."""
 from __future__ import annotations
 
+import json
 import math
 import re
+from pathlib import Path
 
 TOP_ROLES = re.compile(r"\b(CEO|CFO|COO|Chief|President|Chair)", re.I)
 CONVICTION = {  # investor key -> weight; index-like and quant books are left out on purpose
     "berkshire": 1.0, "pershing": 1.0, "appaloosa": 1.0, "duquesne": 1.0, "baupost": 1.0,
     "thirdpoint": 0.9, "himalaya": 1.0, "scion": 0.8, "bridgewater": 0.4,
 }
+DEFAULT_WEIGHTS = {"insider": 1.0, "inst": 1.0, "congress": 1.0, "sma200": 1.0, "rsi": 1.0, "macd": 1.0,
+                   "pnf": 1.0, "extreme": 1.0, "news": 1.0, "require_above_200": False}
+_wfile = Path(__file__).resolve().parent.parent / "data" / "model_weights.json"
+WEIGHTS = {**DEFAULT_WEIGHTS, **(json.loads(_wfile.read_text()).get("weights", {}) if _wfile.exists() else {})}
 LIMITS = {"insider": (0, 40), "inst": (-15, 30), "congress": (-15, 20), "tech": (-12, 12), "news": (-6, 4)}
 
 
@@ -108,27 +114,29 @@ def congress_points(buyers, sellers, good=()):
 
 
 # ------------------------------------------------------------------ technical analysis
-def tech_points(t):
-    """t: output of ta.technicals(). Four tools: 200 day line, RSI, MACD, Point & Figure."""
+def tech_points(t, w=None):
+    """t: output of ta.technicals(). Four tools: 200 day line, RSI, MACD, Point & Figure.
+    Returns the weighted points, reasons, signal flags and the unweighted points per tool (flags["parts"])."""
+    w = w or WEIGHTS
     if not t:
-        return 0, [], {}
-    pts, reasons, flags = 0, [], {}
+        return 0, [], {"parts": {}}
+    parts, reasons, flags = {"sma200": 0, "rsi": 0, "macd": 0, "pnf": 0, "extreme": 0}, [], {}
     dist = t["price"] / t["sma200"] - 1
     if t["above_200"]:
-        pts += 3 + (1 if t["golden"] else 0)
+        parts["sma200"] = 3 + (1 if t["golden"] else 0)
         reasons.append((0.4, f"200 Tage Linie: Der Kurs liegt {apct(dist)} darüber{', die 50 Tage Linie ebenfalls (Golden Cross)' if t['golden'] else ''}."))
     else:
-        pts -= 3
+        parts["sma200"] = -3
         reasons.append((-0.4, f"200 Tage Linie: Der Kurs liegt {apct(dist)} darunter, der langfristige Trend ist negativ."))
     flags["sma200"] = "buy" if t["above_200"] else "sell"
     r = t.get("rsi")
     if r is not None:
         if r < 30:
-            pts += 2
+            parts["rsi"] = 2
             reasons.append((0.3, f"RSI bei {r:.0f}: Die Aktie gilt als überverkauft, das spricht für eine Gegenbewegung."))
             flags["rsi"] = "buy"
         elif r > 70:
-            pts -= 2
+            parts["rsi"] = -2
             reasons.append((-0.3, f"RSI bei {r:.0f}: Die Aktie gilt als überkauft, kurzfristig droht ein Rücksetzer."))
             flags["rsi"] = "sell"
         else:
@@ -137,31 +145,41 @@ def tech_points(t):
     m = t.get("macd")
     if m:
         if m["hist"] > 0:
-            pts += 2
+            parts["macd"] = 2
             reasons.append((0.3, "MACD: Die MACD Linie liegt über der Signallinie, das Momentum ist positiv."))
             flags["macd"] = "buy"
         else:
-            pts -= 2
+            parts["macd"] = -2
             reasons.append((-0.3, "MACD: Die MACD Linie liegt unter der Signallinie, das Momentum ist negativ."))
             flags["macd"] = "sell"
     p = t.get("pnf")
     if p and p["signal"]:
         fresh = p["signal_age"] is not None and p["signal_age"] <= 15
         if p["signal"] == "buy":
-            pts += 3
+            parts["pnf"] = 3
             reasons.append((0.5, f"Point and Figure: {'Frisches ' if fresh else ''}Kaufsignal (Double Top Breakout), die aktuelle Säule ist eine {p['current']} Säule."))
         else:
-            pts -= 3
+            parts["pnf"] = -3
             reasons.append((-0.5, f"Point and Figure: {'Frisches ' if fresh else ''}Verkaufssignal (Double Bottom Breakdown), die aktuelle Säule ist eine {p['current']} Säule."))
         flags["pnf"] = p["signal"]
     r3m = t.get("r3m")
     if r3m is not None and r3m > 0.4:
-        pts -= 2
+        parts["extreme"] = -2
         reasons.append((-0.2, f"Die Aktie ist in drei Monaten schon um {apct(r3m)} gestiegen, ein Teil des Signals ist womöglich eingepreist."))
     elif r3m is not None and r3m < -0.3:
-        pts -= 2
+        parts["extreme"] = -2
         reasons.append((-0.2, f"Die Aktie hat in drei Monaten {apct(r3m)} verloren, der Abwärtstrend ist noch nicht gebrochen."))
-    return clamp(pts, "tech"), reasons, flags
+    flags["parts"] = parts
+    pts = sum(parts[k] * w.get(k, 1.0) for k in parts)
+    lim = 12 * max(1.0, max(w.get(k, 1.0) for k in ("sma200", "rsi", "macd", "pnf")))
+    return max(-lim, min(lim, pts)), reasons, flags
+
+
+def combine(comp, w=None):
+    """Weighted total from the unweighted source points (insider, inst, congress, news) plus technical points."""
+    w = w or WEIGHTS
+    return (comp.get("insider", 0) * w["insider"] + comp.get("inst", 0) * w["inst"] + comp.get("congress", 0) * w["congress"]
+            + comp.get("tech", 0) + comp.get("news", 0) * w.get("news", 1.0))
 
 
 # ------------------------------------------------------------------ news (live only)
@@ -194,6 +212,12 @@ def news_points(items):
     if red:
         reasons.append((-1, f"Warnhinweis in den Nachrichten: „{red[0]['title'][:110]}“."))
     return pts, reasons
+
+
+def eligible(flags, w=None):
+    """With require_above_200 only stocks above their 200 day line can become buy candidates."""
+    w = w or WEIGHTS
+    return not w.get("require_above_200") or flags.get("sma200") == "buy"
 
 
 def rating(score):
