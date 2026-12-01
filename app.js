@@ -675,24 +675,54 @@
     const maxAbs = Math.max(0.01, ...rows.map((x) => Math.abs(x.rel[rng])));
     const hot = rows.filter((x) => x.rel[rng] > 0.005).slice(0, 3), cold = rows.filter((x) => x.rel[rng] < -0.005).slice(-3).reverse();
     const trend = (x) => { const t = x.tail[x.tail.length - 1]; return t.y >= 100 ? ["wird stärker", "up", "↗"] : ["wird schwächer", "down", "↘"]; };
+    // insiders and investors: buy share in a sector compared with their average buy share over all sectors
+    const heatAll = (S.sectors && S.sectors.heat) || {};
+    const avgShare = (grp) => { let b = 0, t = 0; Object.values(heatAll).forEach((v) => { if (v[grp]) { b += v[grp].buy; t += v[grp].buy + v[grp].sell; } }); return t ? b / t : null; };
+    const avg = { Insider: avgShare("Insider"), Investoren: avgShare("Investoren") };
+    const who = (x, grp) => {
+      const v = heatAll[x.sector] && heatAll[x.sector][grp];
+      if (!v || avg[grp] == null || v.n_buy + v.n_sell < 3 || v.buy + v.sell === 0) return { st: "none" };
+      const diff = v.buy / (v.buy + v.sell) - avg[grp];
+      return { st: diff > 0.1 ? "buy" : diff < -0.1 ? "sell" : "neutral", diff, n: v.n_buy + v.n_sell };
+    };
+    const chip = (x, grp, v) => {
+      const w = who(x, grp);
+      if (w.st === "none") return `<span class="who-chip none" title="Zu wenige Meldungen in diesem Sektor">${grp} ·</span>`;
+      const against = (w.st === "buy" && v < 0) || (w.st === "sell" && v > 0);
+      const txt = w.st === "buy" ? `${grp} kaufen mehr als üblich` : w.st === "sell" ? `${grp} verkaufen mehr als üblich` : `${grp} verhalten sich wie üblich`;
+      return `<span class="who-chip ${w.st}${against ? " against" : ""}" title="${txt}${against ? ", also gegen den Markt" : ""}">${grp} ${w.st === "buy" ? "▲" : w.st === "sell" ? "▼" : "="}</span>`;
+    };
+    const contra = [];
+    secs.forEach((x) => { const v = x.rel[rng]; if (v == null) return; ["Insider", "Investoren"].forEach((g) => { const w = who(x, g); if ((w.st === "buy" && v < 0) || (w.st === "sell" && v > 0)) contra.push({ x, g, st: w.st }); }); });
     const bars = rows.map((x) => {
       const v = x.rel[rng], w = (Math.abs(v) / maxAbs) * 50, tr = trend(x);
       return `<div class="flow-row">
         <span class="flow-name">${esc(x.name)}</span>
         <span class="flow-track"><span class="flow-mid"></span><i class="${v >= 0 ? "pos" : "neg"}" style="${v >= 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`}"></i></span>
         <span class="flow-val ${cls(v)}">${pct(v)}</span>
-        <span class="flow-trend ${tr[1]}" title="${tr[0]}">${tr[2]} <span>${tr[0]}</span></span></div>`;
+        <span class="flow-trend ${tr[1]}" title="${tr[0]}">${tr[2]} <span>${tr[0]}</span></span>
+        <span class="flow-who">${chip(x, "Insider", v)}${chip(x, "Investoren", v)}</span></div>`;
     }).join("");
     const simple = `${hot.length || cold.length ? `<div class="flow-sum">
         <div class="tile"><div class="k">Geld fließt hinein</div><div class="v sm2 up">${esc(hot.map((x) => x.name).join(", ") || "–")}</div><div class="s">besser als der Gesamtmarkt ${rngText}</div></div>
         <div class="tile"><div class="k">Geld fließt heraus</div><div class="v sm2 down">${esc(cold.map((x) => x.name).join(", ") || "–")}</div><div class="s">schlechter als der Gesamtmarkt ${rngText}</div></div></div>` : ""}
+      ${contra.length ? (() => {
+        const group = (st) => {
+          const by = new Map();
+          contra.filter((c) => c.st === st).forEach((c) => { if (!by.has(c.x.name)) by.set(c.x.name, []); by.get(c.x.name).push(c.g); });
+          return [...by.entries()].map(([sec, gs]) => `${sec} (${gs.join(" und ")})`);
+        };
+        const join = (a) => a.join(", ").replace(/, ([^,]*)$/, " und $1");
+        const buys = group("buy"), sells = group("sell");
+        return `<div class="card note-card contra">${buys.length ? `<p><b>Kaufen gegen den Markt:</b> ${esc(join(buys))}. Hier wird mehr als üblich gekauft, obwohl der Sektor schwächer läuft als der Markt.</p>` : ""}${sells.length ? `<p${buys.length ? ' style="margin-top:6px"' : ""}><b>Verkaufen gegen den Markt:</b> ${esc(join(sells))}. Hier wird mehr als üblich verkauft, obwohl der Sektor stärker läuft.</p>` : ""}</div>`;
+      })() : ""}
       <div class="controls"><div class="segmented small" id="rotRange" role="radiogroup" aria-label="Zeitraum">
         <button type="button" data-v="1w" aria-pressed="${rng === "1w"}">1 Woche</button><button type="button" data-v="1m" aria-pressed="${rng === "1m"}">1 Monat</button><button type="button" data-v="3m" aria-pressed="${rng === "3m"}">3 Monate</button></div></div>
       <div class="card flow-card">
         <div class="flow-head"><span>← schlechter als der Markt</span><span>S&amp;P 500</span><span>besser als der Markt →</span></div>
         ${bars}
       </div>
-      <p class="footnote">So liest du das Diagramm. Die Mittellinie ist der Gesamtmarkt, also der S&amp;P 500. Ein grüner Balken nach rechts heißt, der Sektor ist ${rngText} stärker gestiegen als der Markt, Anleger schichten also eher in diesen Sektor um. Ein roter Balken nach links heißt das Gegenteil, hier wird eher Geld abgezogen. Der Pfeil rechts zeigt, ob sich das gerade verstärkt (↗) oder abschwächt (↘).</p>`;
+      <p class="footnote">So liest du das Diagramm. Die Mittellinie ist der Gesamtmarkt, also der S&amp;P 500. Ein grüner Balken nach rechts heißt, der Sektor ist ${rngText} stärker gestiegen als der Markt, Anleger schichten also eher in diesen Sektor um. Ein roter Balken nach links heißt das Gegenteil, hier wird eher Geld abgezogen. Der Pfeil rechts zeigt, ob sich das gerade verstärkt (↗) oder abschwächt (↘). Die kleinen Etiketten zeigen, was Insider (letzte 60 Tage, ohne geplante Verkäufe und reine Finanzinvestoren) und große Investoren (letztes 13F Quartal) in diesem Sektor tun, verglichen mit ihrem Durchschnitt über alle Sektoren. ▲ heißt, sie kaufen hier mehr als üblich, ▼ heißt, sie verkaufen hier mehr als üblich, = heißt unauffällig. Ein oranger Rand bedeutet, dass sie damit gegen die Richtung des Marktes handeln. Die 13F Daten sind bis zu viereinhalb Monate alt.</p>`;
     const advanced = `<details class="adv"><summary>Mehr Details für Fortgeschrittene</summary>
       <div class="card note-card"><p>${esc(text)}</p></div>
       <div class="card chart-card rrg-card"><svg viewBox="0 0 ${W} ${H}" class="rrg" role="img" aria-label="Relative Rotation Graph der elf Sektoren">${g}</svg>

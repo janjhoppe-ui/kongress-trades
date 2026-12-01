@@ -494,3 +494,16 @@ details.adv > summary { padding: 10px 4px; color: var(--blue); }
   .flow-sum .tile .v.sm2 { font-size: 1rem; line-height: 1.35; }
   .flow-row { grid-template-columns: minmax(0, 1fr) 72px 22px; }
 }
+.flow-row { grid-template-columns: 120px minmax(0, 1fr) 64px 120px 190px; }
+.flow-who { display: flex; gap: 6px; justify-content: flex-end; }
+.who-chip { font-size: .75rem; font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; border: 1.5px solid transparent; }
+.who-chip.buy { color: var(--green); background: color-mix(in srgb, var(--green-dot) 15%, transparent); }
+.who-chip.sell { color: var(--red); background: color-mix(in srgb, var(--red-dot) 13%, transparent); }
+.who-chip.neutral, .who-chip.none { color: var(--label-2); background: var(--fill); }
+.who-chip.none { opacity: .6; }
+.who-chip.against { border-color: #ff9f0a; }
+.note-card.contra { background: color-mix(in srgb, #ff9f0a 12%, var(--card)); margin-bottom: 4px; }
+@media (max-width: 760px) {
+  .flow-row { grid-template-columns: minmax(0, 1fr) 72px 22px; grid-template-areas: "name val trend" "track track track" "who who who"; }
+  .flow-who { grid-area: who; justify-content: flex-start; margin-top: 2px; }
+}
