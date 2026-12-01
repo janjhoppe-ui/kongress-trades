@@ -35,7 +35,12 @@ def load(name, default=None):
 def quote(symbol, rng="2y"):
     for host in ("query1", "query2"):
         try:
-            r = s.get(f"https://{host}.finance.yahoo.com/v8/finance/chart/{symbol}", params={"range": rng, "interval": "1d"}, timeout=30)
+            if rng.startswith("since:"):  # daily closes from a start date; range=max would return monthly data
+                p0 = int(dt.datetime.fromisoformat(rng[6:]).replace(tzinfo=dt.timezone.utc).timestamp())
+                params = {"period1": p0, "period2": int(time.time()), "interval": "1d"}
+            else:
+                params = {"range": rng, "interval": "1d"}
+            r = s.get(f"https://{host}.finance.yahoo.com/v8/finance/chart/{symbol}", params=params, timeout=30)
         except requests.RequestException:
             continue
         if r.status_code == 404:

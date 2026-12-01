@@ -101,7 +101,7 @@ def collect():
     log(f"insider rows {len(ins)}, 13F filings {len(f13)}, universe {len(universe)}")
     prices = {}
     for i, tk in enumerate(sorted(universe | {"SPY"}), 1):
-        q = signals.quote(tk.replace(".", "-"), rng="max")
+        q = signals.quote(tk.replace(".", "-"), rng="since:2013-06-01")
         time.sleep(0.1)
         if q and (q["type"] in ("EQUITY", "") or tk == "SPY"):
             prices[tk] = q
