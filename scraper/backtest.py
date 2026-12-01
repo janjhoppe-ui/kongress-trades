@@ -104,14 +104,14 @@ def insider_history(first_q="2024q4"):
 
 
 # ------------------------------------------------------------------ 13F history of the observed investors
-def f13_history():
+def f13_history(min_period="2024-06-30"):
     events = []  # one entry per filing: (filed, investor, key, period, {ticker: event})
     all_cusips = []
     filings_by_inv = []
     for key, name, _, cik in inst.INVESTORS:
         if key not in model.CONVICTION:
             continue
-        fl = [f for f in inst.thirteenf_filings(cik) if f["period"] >= "2024-06-30"]
+        fl = [f for f in inst.thirteenf_filings(cik) if f["period"] >= min_period]
         fl.sort(key=lambda f: f["period"])
         hs = []
         for f in fl:

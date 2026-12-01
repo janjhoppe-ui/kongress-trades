@@ -202,8 +202,8 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json")])
-      .then(([a, b, c, d, e, f]) => { S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; } initSignals(a, c, d); initBacktest(b); }),
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json")])
+      .then(([a, b, c, d, e, f, g]) => { S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
   const updatedText = (iso, extra = "") => {
@@ -911,6 +911,38 @@
         ${r.variants.map((v) => `<tr${v.name === r.best_variant ? ' class="sel"' : ""}><th scope="row">${esc(v.name)}${v.name === r.best_variant ? " · in der Lernphase gewählt" : ""}</th><td>${pct(v.train.avg_excess)}</td><td><span class="${cls(v.test.avg_excess)}">${pct(v.test.avg_excess)}</span></td><td>${pct(v.test.total)}</td><td><span class="${cls(v.test.avg_excess_without_best)}">${pct(v.test.avg_excess_without_best)}</span></td></tr>`).join("")}</tbody></table></div>
       <p class="footnote">Werte sind die durchschnittliche Mehrrendite gegenüber dem S&amp;P 500 über einen Monat. Der Sektor jeder Aktie stammt aus dem SIC Code der SEC, die Stärke des Sektors aus dem passenden SPDR Sektor ETF, berechnet nur mit Kursen vor dem jeweiligen Stichtag. ${nf0.format(r.with_sector)} von ${nf0.format(r.observations)} Fällen ließen sich einem Sektor zuordnen. Eine Variante, die nur in der Prüfphase gut aussieht, wurde bewusst nicht übernommen, denn sie dort auszuwählen wäre ein nachträgliches Anpassen an die Vergangenheit.</p>`;
   }
+
+  function fiveYearHtml(f) {
+    if (!f || !f.curve || !f.curve.length) return "";
+    const t = f.total, o = f.out_of_sample_before_2025;
+    const W = 640, H = 230, L = 50, R = 12, T = 12, B = 26, n = f.curve.length;
+    const vals = f.curve.flatMap((x) => x.values).concat([1]);
+    const lo = Math.min(...vals) * 0.97, hi = Math.max(...vals) * 1.03;
+    const sx = (i) => L + (i / (n - 1)) * (W - L - R), sy = (v) => T + ((hi - v) / (hi - lo)) * (H - T - B);
+    let g = "";
+    for (let k = 0; k <= 3; k++) { const v = lo + ((hi - lo) * k) / 3, y = sy(v).toFixed(1); g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${(+y + 4).toFixed(1)}" text-anchor="end">${pct(v - 1)}</text>`; }
+    const yrs = [...new Set(f.curve.map((x) => x.day.slice(0, 4)))];
+    yrs.forEach((y) => { const i = f.curve.findIndex((x) => x.day.slice(0, 4) === y); if (i > 0) g += `<line x1="${sx(i)}" x2="${sx(i)}" y1="${T}" y2="${H - B}" stroke="var(--sep)"/><text x="${sx(i) + 3}" y="${H - 6}">${y}</text>`; });
+    const i25 = f.curve.findIndex((x) => x.day >= "2025-03-01"), i26 = f.curve.findIndex((x) => x.day >= "2026-01-01");
+    if (i25 > 0 && i26 > i25) g += `<rect x="${sx(i25)}" y="${T}" width="${sx(i26) - sx(i25)}" height="${H - T - B}" fill="#ff9f0a" opacity=".1"/><text x="${(sx(i25) + sx(i26)) / 2}" y="${T + 12}" text-anchor="middle" style="fill:#c93400">Lernphase</text>`;
+    const path = (k) => f.curve.map((x, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)},${sy(x.values[k]).toFixed(1)}`).join("");
+    const beat = t.total > t.spy_total, beatO = o && o.total > o.spy_total;
+    const verdict = beatO
+      ? `In den Jahren vor der Kalibrierung, die das Modell nie gesehen hat, lag es mit ${pct(o.total)} vor dem S&P 500 mit ${pct(o.spy_total)}.`
+      : `In den Jahren vor der Kalibrierung, die das Modell nie gesehen hat, lag es mit ${pct(o.total)} hinter dem S&P 500 mit ${pct(o.spy_total)}.`;
+    const rows = f.years.map((y) => `<tr${y.calibration ? ' class="sel"' : ""}><th scope="row">${y.year}${y.calibration ? " · enthält die Lernphase" : ""}</th><td><span class="${cls(y.total)}">${pct(y.total)}</span></td><td>${pct(y.spy_total)}</td><td><span class="${cls(y.total - y.spy_total)}">${pct(y.total - y.spy_total)}</span></td><td>${nf0.format(y.hit * y.months)} von ${y.months}</td></tr>`).join("");
+    return `<h3 class="section-head">Langzeittest über fünf Jahre</h3>
+      <div class="card note-card ${beatO ? "" : "warn"}"><p><b>${verdict}</b> Über den ganzen Zeitraum seit ${fmtDate(f.start)} kam das Modell auf ${pct(t.total)}, der S&amp;P 500 auf ${pct(t.spy_total)}. Es hat den Index in ${nf0.format(t.hit * t.months)} von ${t.months} Monaten geschlagen. Der größte zwischenzeitliche Verlust lag bei ${pct(f.max_drawdown)}, beim S&amp;P 500 bei ${pct(f.max_drawdown_spy)}.</p></div>
+      <div class="summary">
+        <div class="tile"><div class="k">Modell seit ${fmtDate(f.start)}</div><div class="v ${cls(t.total)}">${pct(t.total)}</div><div class="s">Top 10, monatlich neu, ohne Kosten</div></div>
+        <div class="tile"><div class="k">S&amp;P 500</div><div class="v ${cls(t.spy_total)}">${pct(t.spy_total)}</div><div class="s">gleicher Zeitraum</div></div>
+        <div class="tile"><div class="k">Vor der Lernphase</div><div class="v ${cls(o.total - o.spy_total)}">${pct(o.total - o.spy_total)}</div><div class="s">Unterschied zum Index bis Februar 2025</div></div></div>
+      <div class="card chart-card" style="margin-top:10px"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Fünf Jahre Modell gegen S&P 500">${g}
+        <path d="${path(1)}" fill="none" stroke="var(--label-2)" stroke-width="1.8" stroke-dasharray="5 4"/><path d="${path(0)}" fill="none" stroke="var(--blue)" stroke-width="2.4" stroke-linejoin="round"/></svg>
+        <div class="legend"><span><i style="background:var(--blue)"></i>Aktuelles Modell</span><span><i style="background:var(--label-2)"></i>S&amp;P 500</span><span>orange markiert die Lernphase</span></div></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt"><thead><tr><th>Jahr</th><th>Modell</th><th>S&amp;P 500</th><th>Unterschied</th><th>Monate vorn</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="footnote">Getestet mit den heutigen Gewichten an ${nf0.format(f.observations)} Fällen aus ${nf0.format(f.insider_rows)} Insiderkäufen und ${nf0.format(f.f13_filings)} 13F Meldungen. Kongresstrades fehlen, weil sie im aktuellen Modell kein Gewicht haben. Je Monat wurden die 60 Aktien mit den stärksten Insider und Investorensignalen bewertet, nur aus ihnen wählt das Modell seine zehn Favoriten. Aktien, die inzwischen von der Börse verschwunden sind, fehlen, das schönt das Ergebnis eher.</p>`;
+  }
   function calibHtml(c) {
     if (!c) return "";
     const W = 640, H = 210, L = 46, R = 12, T = 12, B = 26, n = c.test_curve.length;
@@ -960,6 +992,7 @@
     const row = (r) => `<tr><th scope="row">${esc(r.name)}</th><td>${r.m1 ? nf0.format(r.m1.n) : "–"}</td><td>${r.m1 ? pct(r.m1.avg) : "–"}</td><td>${fmtM(r.m1)}</td><td>${r.m1 ? nf0.format(r.m1.hit * 100) + " %" : "–"}</td><td>${fmtM(r.m3)}</td><td>${r.m3 ? nf0.format(r.m3.hit * 100) + " %" : "–"}</td></tr>`;
     const head = `<thead><tr><th>Signal</th><th>Fälle</th><th>Ø 1 Monat</th><th>vs. S&amp;P 1M</th><th>Treffer 1M</th><th>vs. S&amp;P 3M</th><th>Treffer 3M</th></tr></thead>`;
     $("btBox").innerHTML = `
+      ${fiveYearHtml(b.fiveyear)}
       ${calibHtml(c)}
       ${rotTestHtml(b.rotation)}
       <h3 class="section-head">Ergebnis je Signal und Analysetool</h3>
