@@ -202,8 +202,8 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json")])
-      .then(([a, b, c, d, e]) => { S.backtest = b; if (b) b.calibration = e || b.calibration; initSignals(a, c, d); initBacktest(b); }),
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json")])
+      .then(([a, b, c, d, e, f]) => { S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
   const updatedText = (iso, extra = "") => {
@@ -890,6 +890,26 @@
   }
 
 
+
+  function rotTestHtml(r) {
+    if (!r) return "";
+    const ex = (m) => (m && m.excess != null ? `<span class="${cls(m.excess)}">${pct(m.excess)}</span>` : "–");
+    const base = r.variants[0], best = r.variants.find((v) => v.name === r.best_variant);
+    const strong = r.info.find((i) => i.name.startsWith("Sektor stärker als der Markt (3")), weak = r.info.find((i) => i.name.startsWith("Sektor schwächer als der Markt (3"));
+    const verdict = r.robust
+      ? `Die Sektorrotation verbessert das Modell auch in der Prüfphase und auch ohne den besten Monat.`
+      : `Die Sektorrotation verbessert das Modell nicht verlässlich. Die Variante, die in der Lernphase am besten war („${best.name}“), lag in der Prüfphase bei ${pct(best.test.avg_excess)} pro Monat gegenüber dem Index, das Modell ohne Rotation bei ${pct(base.test.avg_excess)}.`;
+    const mr = strong && weak && strong.train.excess < weak.train.excess && strong.test.excess < weak.test.excess
+      ? ` Auffällig ist das Gegenteil des Erwarteten. Aktien aus Sektoren, die drei Monate lang stärker waren als der Markt, liefen danach im Schnitt schlechter als Aktien aus schwachen Sektoren, und zwar in beiden Phasen. Kurzfristig hat sich die Rotation also eher umgekehrt, als dass sie sich fortgesetzt hat.` : "";
+    const hi = r.regimes[0];
+    return `<h3 class="section-head">Test: Hilft die Sektorrotation?</h3>
+      <div class="card note-card ${r.robust ? "" : "warn"}"><p><b>${verdict}</b>${mr} In Monaten, in denen sich die Sektoren stark auseinanderentwickeln, war die Rotationsvariante in ${hi.better_months} von ${hi.months} Monaten besser. Getrennt nach Lern und Prüfphase hält das aber nicht, der Vorteil stammt vor allem aus einem einzigen Monat.</p></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt"><thead><tr><th>Aktien zum Signalzeitpunkt</th><th>Fälle</th><th>Lernphase</th><th>Prüfphase</th></tr></thead><tbody>
+        ${r.info.map((i) => `<tr><th scope="row">${esc(i.name)}</th><td>${nf0.format(i.all.n)}</td><td>${ex(i.train)}</td><td>${ex(i.test)}</td></tr>`).join("")}</tbody></table></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt"><thead><tr><th>Modellvariante</th><th>Lernphase je Monat</th><th>Prüfphase je Monat</th><th>Prüfphase gesamt</th><th>ohne besten Monat</th></tr></thead><tbody>
+        ${r.variants.map((v) => `<tr${v.name === r.best_variant ? ' class="sel"' : ""}><th scope="row">${esc(v.name)}${v.name === r.best_variant ? " · in der Lernphase gewählt" : ""}</th><td>${pct(v.train.avg_excess)}</td><td><span class="${cls(v.test.avg_excess)}">${pct(v.test.avg_excess)}</span></td><td>${pct(v.test.total)}</td><td><span class="${cls(v.test.avg_excess_without_best)}">${pct(v.test.avg_excess_without_best)}</span></td></tr>`).join("")}</tbody></table></div>
+      <p class="footnote">Werte sind die durchschnittliche Mehrrendite gegenüber dem S&amp;P 500 über einen Monat. Der Sektor jeder Aktie stammt aus dem SIC Code der SEC, die Stärke des Sektors aus dem passenden SPDR Sektor ETF, berechnet nur mit Kursen vor dem jeweiligen Stichtag. ${nf0.format(r.with_sector)} von ${nf0.format(r.observations)} Fällen ließen sich einem Sektor zuordnen. Eine Variante, die nur in der Prüfphase gut aussieht, wurde bewusst nicht übernommen, denn sie dort auszuwählen wäre ein nachträgliches Anpassen an die Vergangenheit.</p>`;
+  }
   function calibHtml(c) {
     if (!c) return "";
     const W = 640, H = 210, L = 46, R = 12, T = 12, B = 26, n = c.test_curve.length;
@@ -965,6 +985,7 @@
         <path d="${path("spy")}" fill="none" stroke="var(--label-2)" stroke-width="1.8" stroke-dasharray="5 4"/><path d="${path("model")}" fill="none" stroke="var(--blue)" stroke-width="2.4" stroke-linejoin="round"/></svg>
         <div class="legend"><span><i style="background:var(--blue)"></i>Modell</span><span><i style="background:var(--label-2)"></i>S&amp;P 500</span><span>Startwert 100 %, ohne Kosten</span></div></div>
       ${calibHtml(b.calibration)}
+      ${rotTestHtml(b.rotation)}
       <h3 class="section-head">Ergebnis nach Punktzahl</h3>
       <div class="card table-card"><table class="bt">${head}<tbody>${b.buckets.map(row).join("")}</tbody></table></div>
       <h3 class="section-head">Ergebnis je Signal und Analysetool</h3>

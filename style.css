@@ -507,3 +507,5 @@ details.adv > summary { padding: 10px 4px; color: var(--blue); }
   .flow-row { grid-template-columns: minmax(0, 1fr) 72px 22px; grid-template-areas: "name val trend" "track track track" "who who who"; }
   .flow-who { grid-area: who; justify-content: flex-start; margin-top: 2px; }
 }
+table.bt tbody tr.sel th, table.bt tbody tr.sel td { background: var(--fill); }
+table.bt thead th:first-child { text-align: left; }
