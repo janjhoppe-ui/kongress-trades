@@ -104,11 +104,7 @@
     <section>
       <h2 class="section-head">Über die Daten</h2>
       <div class="card prose">
-        <p>Mitglieder des Kongresses müssen nach dem STOCK Act jedes Wertpapiergeschäft über 1.000 Dollar innerhalb von 45 Tagen melden. Die Meldungen nennen nur Betragsspannen. Diese Seite liest jeden Tag die Berichte des <a href="https://disclosures-clerk.house.gov/FinancialDisclosure" rel="noopener" target="_blank">House Clerk</a> und des <a href="https://efdsearch.senate.gov/" rel="noopener" target="_blank">Senate eFD</a> aus und bewertet die Aktientrades der letzten zwölf Monate mit Schlusskursen von Yahoo Finance.</p>
-        <details>
-          <summary id="paperSummary">Nicht auswertbare Meldungen</summary>
-          <ul id="paper" class="paper"></ul>
-        </details>
+        <p>Mitglieder des Kongresses müssen nach dem STOCK Act jedes Wertpapiergeschäft über 1.000 Dollar innerhalb von 45 Tagen melden. Die Meldungen nennen nur Betragsspannen. Diese Seite liest jeden Tag die Berichte des House Clerk und des Senate eFD aus und bewertet die Aktientrades der letzten zwölf Monate mit Schlusskursen von Yahoo Finance.</p>
       </div>
     </section>
   </section>
@@ -156,7 +152,7 @@
   <section class="page" id="page-trump" hidden>
     <div class="summary" id="trumpSummary"></div>
     <div class="card note-card warn">
-      <p>Der Präsident meldet seine Geschäfte mit dem OGE Formular 278‑T. Die Berichte sind eingescannte PDFs. Die Seite liest sie per Texterkennung aus, dabei können Namen, Daten oder Beträge falsch erkannt werden oder ganz fehlen. Maßgeblich ist immer der verlinkte Originalbericht.</p>
+      <p>Der Präsident meldet seine Geschäfte mit dem OGE Formular 278‑T. Die Berichte liegen nur als eingescannte Dokumente vor. Die Seite liest sie per Texterkennung aus, dabei können Namen, Daten oder Beträge falsch erkannt werden oder ganz fehlen.</p>
     </div>
     <div class="controls">
       <label class="search wide"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg><input id="trumpQ" type="search" placeholder="Wertpapier suchen" autocomplete="off"></label>
@@ -169,8 +165,6 @@
     <h2 class="section-head" id="trumpCount">Transaktionen</h2>
     <ol class="list trades" id="trumpList"></ol>
     <div class="pager"><button type="button" class="pill-btn" id="trumpMore">Weitere laden</button></div>
-    <h2 class="section-head">Berichte</h2>
-    <ol class="list trades" id="trumpReports"></ol>
   </section>
 
   <!-- ============================================================ Märkte -->

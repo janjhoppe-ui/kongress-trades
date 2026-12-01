@@ -250,9 +250,6 @@
     S.trades = d.trades; S.perf = perf;
     if (perf) perf.members.forEach((m) => S.perfByMember.set(m.member, m));
     subtitles.kongress = updatedText(d.updated, perf ? ` · Kurse vom ${fmtDate(perf.asof)}` : "");
-    const paper = d.filings || [];
-    $("paperSummary").textContent = `Nicht auswertbare Meldungen (${paper.length})`;
-    $("paper").innerHTML = paper.slice(0, 400).map((f) => `<li>${fmtDate(f.filed)} · ${esc(f.member)} · <a href="${esc(f.source)}" target="_blank" rel="noopener">${f.paper ? "Papiermeldung" : "Meldung"}</a></li>`).join("");
     S.committees = d.committees || {};
     renderSummary(); renderRank(); applyTrades(); renderConflicts();
     const who = new URLSearchParams(location.search).get("politiker");
@@ -304,7 +301,7 @@
     return `<li class="trow">
       <div class="top">${t.ticker ? `<span class="tk click" data-ticker="${esc(t.ticker)}">${esc(t.ticker)}</span>` : ""}<span class="pill ${typeClass(t.type)}">${esc(t.type)}</span>${/^(OP|Stock Option)$/.test(t.asset_type || "") ? '<span class="pill swap">Option</span>' : ""}${t.conflict ? `<span class="pill cut" title="${esc(conflictText(t))}">Ausschuss</span>` : ""}<span class="asset" title="${esc(t.asset)}">${esc(t.asset)}</span></div>
       <div class="right">${right}</div>
-      <div class="sub">${who}${fmtDate(t.date)} · ${t.ret != null ? amount(t) + " · " : ""}${filed} · <a href="${esc(t.source)}" target="_blank" rel="noopener">Original</a></div>
+      <div class="sub">${who}${fmtDate(t.date)} · ${t.ret != null ? amount(t) + " · " : ""}${filed}</div>
       ${t.conflict ? `<div class="sub conflict">${esc(conflictText(t))}</div>` : ""}</li>`;
   }
   function conflictText(t) {
@@ -462,7 +459,7 @@
         <ol class="list trades" id="invTop">${list(i.holdings.slice(0, 60), "Keine Positionen.")}</ol>
         <ol class="list trades" id="invBuy" hidden>${list(buys.slice(0, 80), "Keine Käufe gegenüber dem Vorquartal.")}</ol>
         <ol class="list trades" id="invSell" hidden>${list(cuts.slice(0, 80), "Keine Verkäufe gegenüber dem Vorquartal.")}</ol>
-        <p class="footnote">Werte zum Stichtag laut Meldung. Die Kursentwicklung seit dem Stichtag beruht auf Schlusskursen von Yahoo Finance. <a href="${esc(i.source)}" target="_blank" rel="noopener">Alle 13F Meldungen bei der SEC</a></p>`,
+        <p class="footnote">Werte zum Stichtag laut Meldung. Die Kursentwicklung seit dem Stichtag beruht auf Schlusskursen von Yahoo Finance.</p>`,
       after: () => segmented($("invSeg"), (v) => { $("invTop").hidden = v !== "top"; $("invBuy").hidden = v !== "buy"; $("invSell").hidden = v !== "sell"; }),
     });
   }
@@ -522,7 +519,7 @@
     const right = `<div class="amt" style="font-weight:600">${money(t.value, cur)}</div><div class="sub">${t.since != null ? `<span class="${cls(t.since)}">${pct(t.since)}</span> ${sell && !isDe ? "Kurs seither" : sell ? "seit Verkauf" : "seit Kauf"}` : t.price ? price(t.price, cur) + " je Aktie" : ""}</div>`;
     return `<li class="trow"><div class="top">${t.ticker ? `<span class="tk">${esc(t.ticker)}</span>` : ""}${isDe || sell ? `<span class="pill ${sell ? "sell" : "buy"}">${sell ? "Verkauf" : "Kauf"}</span>` : ""}${t.planned ? '<span class="pill same">geplant 10b5‑1</span>' : ""}<span class="asset">${esc(nm(t.issuer, cur))}</span></div>
       <div class="right">${right}</div>
-      <div class="sub">${esc(nm(t.owner, cur))}${t.role ? ` · ${esc(t.role)}` : ""} · ${fmtDate(t.date)}${isDe ? "" : ` · <a href="${esc(t.source)}" target="_blank" rel="noopener">Formular 4</a>`}</div></li>`;
+      <div class="sub">${esc(nm(t.owner, cur))}${t.role ? ` · ${esc(t.role)}` : ""} · ${fmtDate(t.date)}</div></li>`;
   }
   function renderInsider() {
     const all = insRows();
@@ -569,8 +566,6 @@
       <div class="tile"><div class="k">Erkannte Transaktionen</div><div class="v">${S.trumpTx.length.toLocaleString("de-DE")}</div><div class="s">aus ${d.reports.length} Berichten</div></div>
       <div class="tile"><div class="k">Käufe</div><div class="v">${buys.length.toLocaleString("de-DE")}</div><div class="s">geschätzt ${money(buys.reduce((s, t) => s + mid(t), 0))}</div></div>
       <div class="tile"><div class="k">Verkäufe</div><div class="v">${sells.length.toLocaleString("de-DE")}</div><div class="s">geschätzt ${money(sells.reduce((s, t) => s + mid(t), 0))}</div></div>`;
-    $("trumpReports").innerHTML = d.reports.map((r) => `<li class="trow"><div class="top"><span class="tk">${fmtDate(r.filed)}</span><span class="asset">Periodic Transaction Report</span></div>
-      <div class="right"><a href="${esc(r.url)}" target="_blank" rel="noopener">PDF öffnen</a></div><div class="sub">${r.transactions.length} Transaktionen erkannt</div></li>`).join("");
     S.trumpShown = 60; renderTrump();
   }
   function renderTrump() {
@@ -579,7 +574,7 @@
     const r = S.trumpTx.filter((t) => (!S.trumpType || t.type === S.trumpType) && (!q || t._search.includes(q)));
     $("trumpCount").textContent = `${r.length.toLocaleString("de-DE")} Transaktionen`;
     $("trumpList").innerHTML = r.length ? r.slice(0, S.trumpShown).map((t) => `<li class="trow"><div class="top"><span class="pill ${typeClass(t.type)}">${esc(t.type)}</span><span class="asset wrap2" style="color:var(--label);font-size:.9375rem" title="${esc(t.asset)}">${esc(t.asset)}</span></div>
-      <div class="right"><div class="amt">${amount(t)}</div></div><div class="sub">${fmtDate(t.date)} · gemeldet ${fmtDate(t.filed)} · <a href="${esc(t.report)}" target="_blank" rel="noopener">Bericht</a></div></li>`).join("") : `<li class="empty">Keine Transaktionen für diese Auswahl.</li>`;
+      <div class="right"><div class="amt">${amount(t)}</div></div><div class="sub">${fmtDate(t.date)} · gemeldet ${fmtDate(t.filed)}</div></li>`).join("") : `<li class="empty">Keine Transaktionen für diese Auswahl.</li>`;
     $("trumpMore").hidden = S.trumpShown >= r.length;
   }
   segmented($("trumpType"), (v) => { S.trumpType = v; S.trumpShown = 60; renderTrump(); });
@@ -1029,7 +1024,7 @@
         <h3 class="section-head">Nachrichten der letzten 14 Tage</h3>
         <ol class="list trades">${(p.news || []).length ? p.news.map((n) => `<li class="trow"><div class="top"><span class="pill ${n.tone > 0 ? "add" : n.tone < 0 ? "out" : "same"}">${n.tone > 0 ? "positiv" : n.tone < 0 ? "negativ" : "neutral"}</span><a class="asset wrap2" style="color:var(--label);font-size:.9375rem" href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a></div><div class="sub">${esc(n.publisher)} · ${new Date(n.time).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} Uhr</div></li>`).join("") : `<li class="empty">Keine aktuellen Schlagzeilen gefunden.</li>`}</ol>
         <h3 class="section-head">Begründung</h3><ol class="list reasons">${p.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ol>
-        <p class="footnote">Keine Anlageberatung. <a href="https://finance.yahoo.com/quote/${encodeURIComponent(tk.replace(".", "-"))}" target="_blank" rel="noopener">Kurs und Kennzahlen bei Yahoo Finance</a></p>`,
+        <p class="footnote">Keine Anlageberatung.</p>`,
     });
   }
 
