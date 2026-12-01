@@ -202,8 +202,8 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json")])
-      .then(([a, b, c, d, e, f, g]) => { S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; } initSignals(a, c, d); initBacktest(b); }),
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json")])
+      .then(([a, b, c, d, e, f, g, h]) => { S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
   const updatedText = (iso, extra = "") => {
@@ -907,6 +907,38 @@
       <p class="footnote">Werte sind die durchschnittliche Mehrrendite gegenüber dem S&amp;P 500 über einen Monat. Der Sektor jeder Aktie stammt aus dem SIC Code der SEC, die Stärke des Sektors aus dem passenden SPDR Sektor ETF, berechnet nur mit Kursen vor dem jeweiligen Stichtag. ${nf0.format(r.with_sector)} von ${nf0.format(r.observations)} Fällen ließen sich einem Sektor zuordnen. Eine Variante, die nur in der Prüfphase gut aussieht, wurde bewusst nicht übernommen, denn sie dort auszuwählen wäre ein nachträgliches Anpassen an die Vergangenheit.</p>`;
   }
 
+
+  const FACTOR_DE = { insider: "Insider", opportunistic_only: "nur ungewöhnliche Insiderkäufe", ceo: "CEO und CFO Bonus", inst: "Investoren", sma200: "200 Tage Linie", rsi: "RSI", mom: "Momentum 12 Monate", rev: "Umkehr 1 Monat", lowvol: "niedrige Schwankung", require_above_200: "nur über 200 Tage Linie" };
+  const factorList = (w) => Object.keys(FACTOR_DE).filter((k) => w[k]).map((k) => (w[k] === true || w[k] === 1 ? FACTOR_DE[k] : `${FACTOR_DE[k]} ${nf1.format(w[k])} ×`)).join(", ");
+  function researchHtml(r) {
+    if (!r || !r.curve) return "";
+    const wf = r.walk_forward, eq = r.equal_weight, ib = r.in_sample_best;
+    const W = 640, H = 240, L = 50, R = 12, T = 12, B = 26, n = r.curve.length;
+    const vals = r.curve.flatMap((x) => x.values).concat([1]);
+    const lo = Math.min(...vals) * 0.97, hi = Math.max(...vals) * 1.03;
+    const sx = (i) => L + (i / (n - 1)) * (W - L - R), sy = (v) => T + ((hi - v) / (hi - lo)) * (H - T - B);
+    let g = "";
+    for (let k = 0; k <= 3; k++) { const v = lo + ((hi - lo) * k) / 3, y = sy(v).toFixed(1); g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${(+y + 4).toFixed(1)}" text-anchor="end">${pct(v - 1)}</text>`; }
+    [...new Set(r.curve.map((x) => x.day.slice(0, 4)))].forEach((y, j) => { const i = r.curve.findIndex((x) => x.day.slice(0, 4) === y); if (i > 0 && j % 2 === 0) g += `<text x="${sx(i)}" y="${H - 6}" text-anchor="middle">${y}</text>`; });
+    const cols = ["var(--blue)", "var(--label-2)", "#ff9f0a"], dash = ["", "5 4", ""];
+    const lines = [1, 2, 0].map((k) => `<path d="${r.curve.map((x, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)},${sy(x.values[k]).toFixed(1)}`).join("")}" fill="none" stroke="${cols[k]}" stroke-width="${k ? 1.6 : 2.4}" ${dash[k] ? `stroke-dasharray="${dash[k]}"` : ""}/>`).join("");
+    const verdict = r.robust
+      ? `Ja. Mit der Walk Forward Methode lag das Modell ${pct(wf.total)} gegenüber ${pct(wf.spy_total)} beim S&P 500, und zwar auch ohne seinen besten Monat.`
+      : r.beats_spy
+        ? `Nur knapp und nicht belastbar. Mit der Walk Forward Methode kam das Modell auf ${pct(wf.total)} gegenüber ${pct(wf.spy_total)} beim S&P 500, ohne seinen besten Monat lag es aber hinter dem Index.`
+        : `Nein. Mit der Walk Forward Methode, bei der jedes Jahr echte Zukunft für das Modell ist, kam es auf ${pct(wf.total)}. Der S&P 500 erreichte im selben Zeitraum ${pct(wf.spy_total)}.`;
+    const rows = r.walk_forward_years.map((c) => `<tr><th scope="row">${c.year}</th><td><span class="${cls(c.test.total - c.test.spy_total)}">${pct(c.test.total)}</span></td><td>${pct(c.test.spy_total)}</td><td class="wrapcell">${esc(factorList(c.weights))}</td></tr>`).join("");
+    return `<h3 class="section-head">Forschung seit ${r.start.slice(0, 4)}: Lässt sich der S&amp;P 500 schlagen?</h3>
+      <div class="card note-card ${r.robust ? "" : "warn"}"><p><b>${verdict}</b> Für jedes Jahr ab ${r.walk_forward_years[0].year} wurden die besten Gewichte nur mit den ${r.train_years} Jahren davor bestimmt und dann unverändert auf das Jahr angewendet. Getestet wurden ${nf0.format(r.combinations)} Kombinationen aus Insiderkäufen, ungewöhnlichen Insiderkäufen, CEO und CFO Käufen, großen Investoren, 200 Tage Linie, RSI, Momentum, kurzfristiger Umkehr und niedriger Schwankung.</p></div>
+      <div class="summary">
+        <div class="tile"><div class="k">Walk Forward Modell</div><div class="v ${cls(wf.total - wf.spy_total)}">${pct(wf.total)}</div><div class="s">${nf0.format(wf.hit * wf.months)} von ${wf.months} Monaten vor dem Index</div></div>
+        <div class="tile"><div class="k">S&amp;P 500</div><div class="v ${cls(wf.spy_total)}">${pct(wf.spy_total)}</div><div class="s">gleicher Zeitraum</div></div>
+        <div class="tile"><div class="k">Alle Kandidaten gleich gewichtet</div><div class="v ${cls(eq.total)}">${pct(eq.total)}</div><div class="s">ohne jede Auswahl, als Vergleich</div></div></div>
+      <div class="card chart-card" style="margin-top:10px"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Walk Forward Modell gegen S&P 500">${g}${lines}</svg>
+        <div class="legend">${r.curve_labels.map((l, k) => `<span><i style="background:${cols[k]}"></i>${esc(l)}</span>`).join("")}</div></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt"><thead><tr><th>Jahr</th><th>Modell</th><th>S&amp;P 500</th><th>Gewählte Faktoren aus den drei Jahren davor</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="footnote">Zum Vergleich: Die beste feste Kombination über den gesamten Zeitraum (${esc(factorList(ib.weights))}) hätte ${pct(ib.stats.total)} erreicht. Sie wurde aber nachträglich mit Kenntnis aller Ergebnisse ausgesucht und sagt deshalb nichts über die Zukunft. Dass die gewählten Faktoren von Jahr zu Jahr wechseln, zeigt, wie instabil die Zusammenhänge sind. Datenbasis ${nf0.format(r.observations)} Fälle aus ${nf0.format(r.insider_rows)} Insiderkäufen und ${nf0.format(r.f13_filings)} 13F Meldungen, je Monat die 60 Aktien mit den stärksten Signalen, Kurse von Yahoo Finance, ohne Kosten. Aktien, die inzwischen von der Börse verschwunden sind, fehlen.</p>`;
+  }
   function fiveYearHtml(f) {
     if (!f || !f.curve || !f.curve.length) return "";
     const pp = (x) => `${x > 0.0005 ? "+" : x < -0.0005 ? "−" : ""}${nf1.format(Math.abs(x * 100))}`;
@@ -994,6 +1026,7 @@
     const row = (r) => `<tr><th scope="row">${esc(r.name)}</th><td>${r.m1 ? nf0.format(r.m1.n) : "–"}</td><td>${r.m1 ? pct(r.m1.avg) : "–"}</td><td>${fmtM(r.m1)}</td><td>${r.m1 ? nf0.format(r.m1.hit * 100) + " %" : "–"}</td><td>${fmtM(r.m3)}</td><td>${r.m3 ? nf0.format(r.m3.hit * 100) + " %" : "–"}</td></tr>`;
     const head = `<thead><tr><th>Signal</th><th>Fälle</th><th>Ø 1 Monat</th><th>vs. S&amp;P 1M</th><th>Treffer 1M</th><th>vs. S&amp;P 3M</th><th>Treffer 3M</th></tr></thead>`;
     $("btBox").innerHTML = `
+      ${researchHtml(b.research)}
       ${fiveYearHtml(b.fiveyear)}
       ${calibHtml(c)}
       ${rotTestHtml(b.rotation)}

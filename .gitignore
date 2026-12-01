@@ -4,3 +4,4 @@ fetch.log
 *.log
 data/cache/bt_obs.json
 data/cache/bt_obs_5y.json
+data/cache/research_obs.json
