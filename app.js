@@ -201,7 +201,7 @@
     investoren: () => getJSON("data/institutions.json").then(initInvestors),
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     trump: () => getJSON("data/trump.json").then(initTrump),
-    maerkte: () => getJSON("data/markets.json").then(initMarkets),
+    maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
     empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json")])
       .then(([a, b, c, d, e]) => { S.backtest = b; if (b) b.calibration = e || b.calibration; initSignals(a, c, d); initBacktest(b); }),
   };
@@ -614,7 +614,68 @@
     if (!d || !d.markets.length) { subtitles.maerkte = "Noch keine Kursdaten vorhanden"; return; }
     subtitles.maerkte = updatedText(d.updated, " · stündliche Aktualisierung");
     $("mNote").textContent = "Kurse von Yahoo Finance. Indizes in Punkten, Gold und Silber als Terminkontrakt je Feinunze in US Dollar, Kryptowährungen in US Dollar. Die Seite wird jede Stunde aktualisiert, am Wochenende handeln nur Kryptowährungen. Zum Abfahren des Diagramms mit dem Finger oder der Maus über die Kurve fahren.";
-    renderMarketGrid(); renderMarketDetail();
+    renderMarketGrid(); renderMarketDetail(); renderRotation();
+  }
+  const QCLS = { "Führend": "add", "Schwächer werdend": "cut", "Nachlaufend": "out", "Sich erholend": "new" };
+  const QCOL = { "Führend": "var(--green-dot)", "Schwächer werdend": "#ff9f0a", "Nachlaufend": "var(--red-dot)", "Sich erholend": "var(--blue)" };
+  function renderRotation() {
+    const r = S.markets && S.markets.rotation;
+    if (!r || !r.sectors.length) { $("rotBox").innerHTML = `<p class="empty">Die Sektordaten werden beim nächsten stündlichen Lauf geladen.</p>`; return; }
+    const secs = r.sectors.filter((x) => x.tail && x.tail.length);
+    // summary sentences
+    const by1m = [...secs].sort((a, b) => (b.rel["1m"] ?? -9) - (a.rel["1m"] ?? -9));
+    const into = secs.filter((x) => (x.quadrant === "Führend" || x.quadrant === "Sich erholend") && x.quadrant_4w && x.quadrant_4w !== x.quadrant && (x.quadrant_4w === "Nachlaufend" || x.quadrant_4w === "Sich erholend" || x.quadrant_4w === "Schwächer werdend"));
+    const out = secs.filter((x) => (x.quadrant === "Schwächer werdend" || x.quadrant === "Nachlaufend") && x.quadrant_4w === "Führend");
+    const names = (a) => a.map((x) => x.name).join(", ").replace(/, ([^,]*)$/, " und $1");
+    let text = `Im letzten Monat am stärksten gegenüber dem S&P 500 waren ${names(by1m.slice(0, 3))}, am schwächsten ${names(by1m.slice(-3).reverse())}.`;
+    if (into.length) text += ` In den letzten vier Wochen neu ins Blickfeld gerückt sind ${names(into)}.`;
+    if (out.length) text += ` Ihre Führungsrolle verloren haben ${names(out)}, hier fließt relativ gesehen Geld ab.`;
+    // RRG chart
+    const boxW = ($("rotBox").clientWidth || 640) - 16;
+    const W = Math.max(320, Math.min(900, boxW)), H = W < 560 ? Math.round(W * 1.05) : 440, P = 30;
+    const PAL = ["#0a84ff", "#30b0c7", "#34c759", "#ff9f0a", "#ff375f", "#af52de", "#a2845e", "#5e5ce6", "#ff6b00", "#64d2ff", "#8e8e93"];
+    const xs = secs.flatMap((x) => x.tail.map((t) => t.x)), ys = secs.flatMap((x) => x.tail.map((t) => t.y));
+    const span = Math.max(1.5, ...xs.map((v) => Math.abs(v - 100)), ...ys.map((v) => Math.abs(v - 100))) * 1.12;
+    const sx = (v) => P + ((v - (100 - span)) / (2 * span)) * (W - 2 * P), sy = (v) => H - P - ((v - (100 - span)) / (2 * span)) * (H - 2 * P);
+    const cx = sx(100), cy = sy(100);
+    let g = `<rect x="${cx}" y="${P}" width="${W - P - cx}" height="${cy - P}" fill="var(--green-dot)" opacity=".08"/>
+      <rect x="${cx}" y="${cy}" width="${W - P - cx}" height="${H - P - cy}" fill="#ff9f0a" opacity=".08"/>
+      <rect x="${P}" y="${cy}" width="${cx - P}" height="${H - P - cy}" fill="var(--red-dot)" opacity=".08"/>
+      <rect x="${P}" y="${P}" width="${cx - P}" height="${cy - P}" fill="var(--blue)" opacity=".08"/>
+      <line x1="${cx}" x2="${cx}" y1="${P}" y2="${H - P}" class="grid"/><line x1="${P}" x2="${W - P}" y1="${cy}" y2="${cy}" class="grid"/>
+      <text x="${W - P - 6}" y="${P + 16}" text-anchor="end" class="q">Führend</text><text x="${W - P - 6}" y="${H - P - 8}" text-anchor="end" class="q">Schwächer werdend</text>
+      <text x="${P + 6}" y="${H - P - 8}" class="q">Nachlaufend</text><text x="${P + 6}" y="${P + 16}" class="q">Sich erholend</text>
+      <text x="${W / 2}" y="${H - 8}" text-anchor="middle">relative Stärke (RS‑Ratio) →</text>
+      <text x="12" y="${H / 2}" text-anchor="middle" transform="rotate(-90 12 ${H / 2})">Momentum (RS‑Momentum) →</text>`;
+    const placed = [];
+    secs.forEach((x, idx) => { x._col = PAL[idx % PAL.length]; });
+    for (const x of secs) {
+      const sel = !S.rotSel || S.rotSel === x.symbol;
+      const col = x._col;
+      const pts = x.tail.map((t) => `${sx(t.x).toFixed(1)},${sy(t.y).toFixed(1)}`).join(" ");
+      const last = x.tail[x.tail.length - 1];
+      g += `<g opacity="${sel ? 1 : 0.18}" data-rot="${x.symbol}" style="cursor:pointer"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linejoin="round"/>
+        ${x.tail.slice(0, -1).map((t) => `<circle cx="${sx(t.x).toFixed(1)}" cy="${sy(t.y).toFixed(1)}" r="2" fill="${col}"/>`).join("")}
+        <circle cx="${sx(last.x).toFixed(1)}" cy="${sy(last.y).toFixed(1)}" r="5.5" fill="${col}" stroke="var(--card)" stroke-width="1.5"/>
+        <text x="${(sx(last.x) + 8).toFixed(1)}" y="${labelY(sx(last.x), sy(last.y) + 4).toFixed(1)}" class="lbl">${esc(x.symbol)}</text></g>`;
+    }
+    function labelY(lx, ly) { // nudge labels so they do not overlap
+      let y = ly;
+      while (placed.some(([px, py]) => Math.abs(px - lx) < 34 && Math.abs(py - y) < 12)) y += 12;
+      placed.push([lx, y]);
+      return y;
+    }
+    const heat = (S.sectors && S.sectors.heat) || {};
+    const net = (sec, grp) => { const v = heat[sec] && heat[sec][grp]; if (!v || v.buy + v.sell === 0) return "–"; const n = (v.buy - v.sell) / (v.buy + v.sell); return `<span class="${cls(n)}">${n >= 0 ? "+" : "−"}${nf0.format(Math.abs(n) * 100)} %</span>`; };
+    const relc = (v) => `<span class="${cls(v)}">${pct(v)}</span>`;
+    $("rotBox").innerHTML = `<div class="card note-card"><p>${esc(text)}</p></div>
+      <div class="card chart-card rrg-card"><svg viewBox="0 0 ${W} ${H}" class="rrg" role="img" aria-label="Relative Rotation Graph der elf Sektoren">${g}</svg>
+        <p class="footnote" style="margin:4px 6px 2px">Jeder Punkt ist ein Sektor ETF, der Schweif zeigt die letzten ${r.tail_weeks} Wochen. Sektoren drehen typischerweise im Uhrzeigersinn von „sich erholend“ über „führend“ und „schwächer werdend“ nach „nachlaufend“. Tippe auf einen Sektor, um ihn hervorzuheben.</p></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt rot"><thead><tr><th></th><th>Phase</th><th>vor 4 Wochen</th><th>1 Woche</th><th>1 Monat</th><th>3 Monate</th><th>1 Jahr</th><th>Insider netto</th><th>Investoren netto</th></tr></thead><tbody>
+        ${by1m.map((x) => `<tr data-rot="${x.symbol}" class="${S.rotSel === x.symbol ? "sel" : ""}"><th scope="row"><i class="dot" style="background:${x._col || "var(--label-3)"}"></i><b>${esc(x.symbol)}</b> ${esc(x.name)}</th><td><span class="pill ${QCLS[x.quadrant] || "same"}">${esc(x.quadrant || "–")}</span></td><td>${esc(x.quadrant_4w || "–")}</td><td>${relc(x.rel["1w"])}</td><td>${relc(x.rel["1m"])}</td><td>${relc(x.rel["3m"])}</td><td>${relc(x.rel["1y"])}</td><td>${net(x.sector, "Insider")}</td><td>${net(x.sector, "Investoren")}</td></tr>`).join("")}
+      </tbody></table></div>
+      <p class="footnote">Die Prozentwerte zeigen die Mehr oder Minderrendite jedes SPDR Sektor ETFs gegenüber dem S&amp;P 500 ETF (SPY). Der Graph ist eine Annäherung an den Relative Rotation Graph nach Julius de Kempenaer. Die relative Stärke und ihr Momentum werden über ${r.window_weeks} Wochen normiert, 100 ist neutral. Die Spalten Insider und Investoren zeigen den Nettokaufanteil aus der Branchen Heatmap, so siehst du, ob sie mit dem Markt gehen oder dagegen. Echte Mittelzuflüsse in Dollar sind nicht frei verfügbar, die relative Stärke ist der übliche Ersatz dafür.</p>`;
+    $("rotBox").querySelectorAll("[data-rot]").forEach((el) => el.addEventListener("click", () => { S.rotSel = S.rotSel === el.dataset.rot ? "" : el.dataset.rot; renderRotation(); }));
   }
   function renderMarketGrid() {
     $("mGrid").innerHTML = S.markets.markets.map((m) => `<button type="button" class="mcard" data-market="${esc(m.symbol)}" aria-pressed="${m.symbol === S.mSel}">

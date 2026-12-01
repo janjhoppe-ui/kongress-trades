@@ -10,7 +10,7 @@ Statische Webseite, die die Wertpapiergeschäfte von Mitgliedern des US Kongress
 
 `scraper/institutions.py` lädt die 13F Portfolios bekannter Investoren, die Insiderkäufe aus Formular 4 und die Transaktionsberichte von Donald Trump (OGE Formular 278‑T). Die Ticker zu den CUSIP Nummern kommen von OpenFIGI.
 
-`scraper/markets.py` lädt die Kurse von S&P 500, Nasdaq, Gold, Silber, Bitcoin und Ethereum. Dieser Schritt läuft zusätzlich jede Stunde über `.github/workflows/markets.yml`.
+`scraper/markets.py` lädt die Kurse von S&P 500, Nasdaq, Gold, Silber, Bitcoin und Ethereum. Außerdem berechnet es die Sektorrotation der elf SPDR Sektor ETFs gegenüber dem S&P 500, als Tabelle der relativen Stärke und als Relative Rotation Graph. Dieser Schritt läuft zusätzlich jede Stunde über `.github/workflows/markets.yml`.
 
 `scraper/signals.py` verbindet Insiderkäufe, 13F Änderungen, Kongresstrades und den Kurstrend zu einem Punktwert je Aktie und erzeugt daraus die Seite Kaufempfehlungen (`data/signals.json`). Die Gewichtung ist im Skript und auf der Seite erklärt. Das ist keine Anlageberatung.
 

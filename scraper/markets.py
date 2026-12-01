@@ -51,6 +51,101 @@ def change(hist, days, price):
     return round(price / base - 1, 5) if base else None
 
 
+
+SECTORS = [  # SPDR sector ETFs of the S&P 500 and the matching sector names used elsewhere on the site
+    ("XLK", "Technologie", "Technologie"), ("XLF", "Finanzen", "Finanzen"), ("XLV", "Gesundheit", "Gesundheit"),
+    ("XLE", "Energie", "Öl & Gas"), ("XLI", "Industrie", "Industrie"), ("XLY", "Zyklischer Konsum", "Handel & Konsum"),
+    ("XLP", "Basiskonsum", "Nahrungsmittel"), ("XLU", "Versorger", "Versorger"), ("XLB", "Grundstoffe", "Rohstoffe & Metalle"),
+    ("XLRE", "Immobilien", "Immobilien"), ("XLC", "Kommunikation", "Telekom & Medien"),
+]
+RRG_N = 10      # weeks for the normalisation window
+RRG_TAIL = 6    # weeks shown as tail
+
+
+def weekly(dates, closes):
+    """Last close of every calendar week."""
+    out = {}
+    for d, c in zip(dates, closes):
+        y, w, _ = dt.date.fromisoformat(d).isocalendar()
+        out[(y, w)] = (d, c)
+    return [out[k] for k in sorted(out)]
+
+
+def zscore_series(xs, n):
+    out = [None] * len(xs)
+    for i in range(n - 1, len(xs)):
+        win = [x for x in xs[i - n + 1:i + 1] if x is not None]
+        if len(win) < n:
+            continue
+        m = sum(win) / n
+        sd = (sum((x - m) ** 2 for x in win) / (n - 1)) ** 0.5
+        out[i] = (xs[i] - m) / sd if sd else 0.0
+    return out
+
+
+def ema(xs, n):
+    k, out, e = 2 / (n + 1), [], None
+    for x in xs:
+        e = x if e is None else x * k + e * (1 - k)
+        out.append(e)
+    return out
+
+
+def rrg(etf, bench):
+    """Approximation of the Relative Rotation Graph after Julius de Kempenaer, on weekly closes.
+    RS-Ratio: short trend of the relative strength versus its long trend (100 = in line with the market).
+    RS-Momentum: 4 week rate of change of the RS-Ratio, smoothed (100 = no change)."""
+    b = dict(bench)
+    pairs = [(d, c / b[d]) for d, c in etf if d in b]
+    if len(pairs) < 40:
+        return []
+    rs = [r for _, r in pairs]
+    ratio = [100 * s_ / l_ for s_, l_ in zip(ema(rs, 4), ema(rs, RRG_N * 2 + 6))]
+    roc = [100 * (ratio[i] / ratio[i - 4] - 1) if i >= 4 else 0 for i in range(len(ratio))]
+    mom = [100 + v for v in ema(roc, 3)]
+    pts = [{"day": d, "x": round(x, 3), "y": round(y, 3)} for (d, _), x, y in zip(pairs, ratio, mom)]
+    return pts[-RRG_TAIL:]
+
+
+def quadrant(x, y):
+    if x >= 100 and y >= 100:
+        return "Führend"
+    if x >= 100:
+        return "Schwächer werdend"
+    if y >= 100:
+        return "Sich erholend"
+    return "Nachlaufend"
+
+
+def sector_rotation():
+    spy = chart("SPY", "2y", "1d")
+    if not spy:
+        return None
+    sd = series(spy)
+    sw = weekly([d for d, _ in sd], [c for _, c in sd])
+    spy_last = sd[-1][1]
+    out = []
+    for sym, name, site_sector in SECTORS:
+        res = chart(sym, "2y", "1d")
+        time.sleep(0.3)
+        if not res:
+            continue
+        h = series(res)
+        w = weekly([d for d, _ in h], [c for _, c in h])
+        tail = rrg(w, sw)
+        price = res["meta"].get("regularMarketPrice") or h[-1][1]
+        rel = {}
+        for key, days in (("1w", 7), ("1m", 30), ("3m", 91), ("1y", 365)):
+            a, b = change(h, days, price), change(sd, days, spy_last)
+            rel[key] = round(a - b, 5) if a is not None and b is not None else None
+        x, y = (tail[-1]["x"], tail[-1]["y"]) if tail else (None, None)
+        prev = quadrant(tail[-5]["x"], tail[-5]["y"]) if len(tail) >= 5 else None
+        out.append({"symbol": sym, "name": name, "sector": site_sector, "price": price,
+                    "change_1m": change(h, 30, price), "rel": rel, "tail": tail,
+                    "quadrant": quadrant(x, y) if x is not None else None, "quadrant_4w": prev})
+    return {"benchmark": "SPY", "window_weeks": RRG_N, "tail_weeks": RRG_TAIL, "sectors": out}
+
+
 def main():
     old = json.loads((DATA / "markets.json").read_text()) if (DATA / "markets.json").exists() else {"markets": []}
     old_by = {m["symbol"]: m for m in old.get("markets", [])}
@@ -89,10 +184,15 @@ def main():
             "history": hist, "intraday": day_series,
         })
         time.sleep(0.3)
+    try:
+        rotation = sector_rotation()
+    except Exception as e:  # noqa: BLE001  keep the market quotes even if this part fails
+        print(f"sector rotation failed: {e!r}", file=sys.stderr)
+        rotation = old.get("rotation")
     fx = chart("EURUSD=X", "5d", "1d")
     eurusd = fx["meta"].get("regularMarketPrice") if fx else old.get("eurusd")
     (DATA / "markets.json").write_text(json.dumps(
-        {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "eurusd": eurusd, "markets": out},
+        {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "eurusd": eurusd, "markets": out, "rotation": rotation},
         separators=(",", ":")))
     print(f"markets: {len(out)}", file=sys.stderr)
 
