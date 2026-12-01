@@ -202,8 +202,8 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => getJSON("data/markets.json").then(initMarkets),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json")])
-      .then(([a, b, c, d]) => { S.backtest = b; initSignals(a, c, d); initBacktest(b); }),
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json")])
+      .then(([a, b, c, d, e]) => { S.backtest = b; if (b) b.calibration = e || b.calibration; initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
   const updatedText = (iso, extra = "") => {
@@ -780,20 +780,22 @@
     const cols = ["var(--blue)", "var(--label-3)", "var(--label-2)"], dash = ["", "", "5 4"];
     let g = "";
     for (let k = 0; k <= 3; k++) { const v = lo + ((hi - lo) * k) / 3, y = sy(v).toFixed(1); g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${(+y + 4).toFixed(1)}" text-anchor="end">${pct(v - 1)}</text>`; }
-    [0, n - 1].forEach((i, j) => { g += `<text x="${sx(i).toFixed(1)}" y="${H - 6}" text-anchor="${j ? "end" : "start"}">${new Date(c.test_curve[i].day + "T00:00:00").toLocaleDateString("de-DE", { month: "short", year: "2-digit" })}</text>`; });
+    [0, n - 1].forEach((i, j) => { g += `<text x="${sx(i).toFixed(1)}" y="${H - 6}" text-anchor="${j ? "end" : "start"}">${fmtDate(c.test_curve[i].day)}</text>`; });
     const lines = [2, 1, 0].map((k) => `<path d="${c.test_curve.map((x, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)},${sy(x.values[k]).toFixed(1)}`).join("")}" fill="none" stroke="${cols[k]}" stroke-width="${k ? 1.8 : 2.4}" ${dash[k] ? `stroke-dasharray="${dash[k]}"` : ""}/>`).join("");
     const names = { insider: "Insider", inst: "Investoren", congress: "Kongress", sma200: "200 Tage Linie", rsi: "RSI", macd: "MACD", pnf: "Point and Figure", extreme: "Abzug starke Bewegung", require_above_200: "Nur über 200 Tage Linie" };
     const fw = (v) => (v === true ? "ja" : v === false ? "nein" : nf1.format(v) + " ×");
     const tn = c.test_result.new, to = c.test_result.old;
-    const verdict = c.beats_spy
-      ? `In der Prüfphase lag das neu kalibrierte Modell mit ${pct(tn.total)} vor dem S&P 500 mit ${pct(tn.spy_total)}.`
-      : `Auch das neu kalibrierte Modell hat den S&P 500 in der Prüfphase nicht geschlagen, es kam auf ${pct(tn.total)} gegenüber ${pct(tn.spy_total)}.`;
+    const verdict = c.robust
+      ? `In der Prüfphase lag das neu kalibrierte Modell mit ${pct(tn.total)} vor dem S&P 500 mit ${pct(tn.spy_total)}, und zwar auch ohne seinen besten Monat.`
+      : c.beats_spy
+        ? `In der Prüfphase lag das neu kalibrierte Modell mit ${pct(tn.total)} knapp vor dem S&P 500 mit ${pct(tn.spy_total)}. Dieser Vorsprung stammt aber aus einem einzigen Monat mit ${pct(tn.best_month_excess)} Mehrrendite. In den übrigen Monaten lag das Modell im Schnitt ${pct(Math.abs(tn.avg_excess_without_best))} pro Monat ${tn.avg_excess_without_best < 0 ? "hinter" : "vor"} dem Index und hat ihn nur in ${nf0.format(tn.hit * tn.months)} von ${tn.months} Monaten geschlagen. Das Ergebnis ist deshalb nicht belastbar.`
+        : `Auch das neu kalibrierte Modell hat den S&P 500 in der Prüfphase nicht geschlagen, es kam auf ${pct(tn.total)} gegenüber ${pct(tn.spy_total)}.`;
     const vsOld = c.beats_old ? ` Gegenüber dem bisherigen Modell mit ${pct(to.total)} ist es aber besser, deshalb nutzt die Seite jetzt die neuen Gewichte.` : ` Es war auch nicht besser als das bisherige Modell mit ${pct(to.total)}, deshalb bleiben die alten Gewichte aktiv.`;
     const stab = c.top_configs_test_median > 0
       ? `Die 20 besten Kombinationen aus der Lernphase lagen in der Prüfphase im Median ${pct(c.top_configs_test_median)} pro Monat vor dem Index. Das Ergebnis ist also nicht nur einer zufällig passenden Kombination zu verdanken.`
       : `Die 20 besten Kombinationen aus der Lernphase lagen in der Prüfphase im Median ${pct(c.top_configs_test_median)} pro Monat hinter dem Index. Was in der Lernphase gut aussah, hat sich in der Prüfphase also nicht wiederholt.`;
     return `<h3 class="section-head">Neukalibrierung mit getrennter Prüfphase</h3>
-      <div class="card note-card ${c.beats_spy ? "" : "warn"}"><p><b>${verdict}</b>${vsOld} ${stab}</p></div>
+      <div class="card note-card ${c.robust ? "" : "warn"}"><p><b>${verdict}</b>${vsOld} ${stab}</p></div>
       <div class="summary">
         <div class="tile"><div class="k">Lernphase</div><div class="v sm2">${fmtDate(c.train[0])} bis ${fmtDate(c.train[1])}</div><div class="s">${nf0.format(c.combinations)} Kombinationen getestet</div></div>
         <div class="tile"><div class="k">Prüfphase, neues Modell</div><div class="v ${cls(tn.total)}">${pct(tn.total)}</div><div class="s">${pct(tn.avg_excess)} je Monat gegenüber dem Index</div></div>
@@ -837,7 +839,7 @@
     [0, Math.floor((n - 1) / 2), n - 1].forEach((i, j) => { grid += `<text x="${sx(i).toFixed(1)}" y="${H - 6}" text-anchor="${j === 0 ? "start" : j === 2 ? "end" : "middle"}">${new Date(b.curve[i].day + "T00:00:00").toLocaleDateString("de-DE", { month: "short", year: "2-digit" })}</text>`; });
     $("btBox").innerHTML = verdict + `
       <div class="summary">
-        <div class="tile"><div class="k">Modellportfolio</div><div class="v ${cls(last.model - 1)}">${pct(last.model - 1)}</div><div class="s">Top 10 ab 30 Punkten, monatlich neu</div></div>
+        <div class="tile"><div class="k">${b.calibration && JSON.stringify(b.weights || {}) !== JSON.stringify({ ...(b.weights || {}), ...b.calibration.best_weights }) ? "Bisheriges Modell" : "Aktuelles Modell, inklusive Lernphase"}</div><div class="v ${cls(last.model - 1)}">${pct(last.model - 1)}</div><div class="s">Top 10 ab 30 Punkten, monatlich neu</div></div>
         <div class="tile"><div class="k">S&amp;P 500 im selben Zeitraum</div><div class="v ${cls(last.spy - 1)}">${pct(last.spy - 1)}</div><div class="s">${fmtDate(b.period[0])} bis ${fmtDate(last.day)}</div></div>
         <div class="tile"><div class="k">Datenbasis</div><div class="v">${nf0.format(b.observations)}</div><div class="s">bewertete Fälle aus ${nf0.format(b.insider_rows)} Insiderkäufen</div></div></div>
       <div class="card chart-card" style="margin-top:10px"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wertentwicklung Modell gegen S&P 500">${grid}

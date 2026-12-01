@@ -72,15 +72,22 @@ def stats(m):
         cum *= 1 + x["ret"]
         cum_spy *= 1 + x["spy"]
     ex = [x["ret"] - x["spy"] for x in m]
+    rest = sorted(ex)[:-1]  # robustness: drop the single best month
     return {"months": len(m), "total": round(cum - 1, 4), "spy_total": round(cum_spy - 1, 4),
-            "avg_excess": round(st.mean(ex), 4), "hit": round(sum(1 for e in ex if e > 0) / len(ex), 3)}
+            "avg_excess": round(st.mean(ex), 4), "hit": round(sum(1 for e in ex if e > 0) / len(ex), 3),
+            "avg_excess_without_best": round(st.mean(rest), 4) if rest else None,
+            "best_month_excess": round(max(ex), 4)}
 
 
 def curve(*series):
-    out, eq = [], [1.0] * len(series)
+    """Equity curves starting at 1.0; each point is dated at the end of its holding month."""
+    first = series[0][0]["day"]
+    out, eq = [{"day": first, "values": [1.0] * len(series)}], [1.0] * len(series)
     for rows in zip(*series):
         eq = [e * (1 + r["ret"]) for e, r in zip(eq, rows)]
-        out.append({"day": rows[0]["day"], "values": [round(e, 4) for e in eq]})
+        d = dt.date.fromisoformat(rows[0]["day"])
+        end = (d.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+        out.append({"day": end.isoformat(), "values": [round(e, 4) for e in eq]})
     return out
 
 
@@ -108,6 +115,7 @@ def main():
         top.append({"weights": w, "train_excess": round(ex_tr, 4), "test_excess": stats(run(by_day, w, test))["avg_excess"]})
     beats_old = stats(best_te)["avg_excess"] > stats(old_te)["avg_excess"]
     beats_spy = stats(best_te)["total"] > stats(best_te)["spy_total"]
+    robust = beats_spy and (stats(best_te)["avg_excess_without_best"] or 0) > 0
     out = {
         "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "train": [train[0], train[-1]], "test": [test[0], test[-1]], "combinations": len(results), "top_n": TOP_N,
@@ -116,10 +124,10 @@ def main():
         "test_result": {"new": stats(best_te), "old": stats(old_te)},
         "test_curve": curve(best_te, old_te, spy_only), "curve_labels": ["Neu kalibriert", "Bisheriges Modell", "S&P 500"],
         "top_configs": top, "top_configs_test_median": round(st.median(t["test_excess"] for t in top), 4),
-        "beats_old": beats_old, "beats_spy": beats_spy,
+        "beats_old": beats_old, "beats_spy": beats_spy, "robust": robust,
     }
     (DATA / "calibration.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
-    print(json.dumps({k: out[k] for k in ("best_weights", "train_result", "test_result", "top_configs_test_median", "beats_old", "beats_spy")}, indent=1))
+    print(json.dumps({k: out[k] for k in ("best_weights", "test_result", "top_configs_test_median", "beats_old", "beats_spy", "robust")}, indent=1))
     if "--apply" in sys.argv and beats_old:
         (DATA / "model_weights.json").write_text(json.dumps({"weights": {**model.DEFAULT_WEIGHTS, **best},
                                                              "calibrated": out["updated"], "train": out["train"], "test": out["test"]}, indent=1))

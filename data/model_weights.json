@@ -1,0 +1,23 @@
+{
+ "weights": {
+  "insider": 1,
+  "inst": 0.5,
+  "congress": 0,
+  "sma200": 3,
+  "rsi": 1,
+  "macd": 0,
+  "pnf": 0,
+  "extreme": 0,
+  "news": 1.0,
+  "require_above_200": true
+ },
+ "calibrated": "2026-12-01T07:55:29+00:00",
+ "train": [
+  "2025-03-01",
+  "2025-12-01"
+ ],
+ "test": [
+  "2026-01-01",
+  "2026-10-01"
+ ]
+}
