@@ -202,8 +202,8 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json")])
-      .then(([a, b, c, d, e, f, g, h, k]) => { S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; } initSignals(a, c, d); initBacktest(b); }),
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json")])
+      .then(([a, b, c, d, e, f, g, h, k, l]) => { S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
   const updatedText = (iso, extra = "") => {
@@ -911,8 +911,11 @@
   const FACTOR_DE = { insider: "Insider", opportunistic_only: "nur ungewöhnliche Insiderkäufe", ceo: "CEO und CFO Bonus", inst: "Investoren", sma200: "200 Tage Linie", rsi: "RSI", mom: "Momentum 12 Monate", rev: "Umkehr 1 Monat", lowvol: "niedrige Schwankung", require_above_200: "nur über 200 Tage Linie" };
   const factorList = (w) => Object.keys(FACTOR_DE).filter((k) => w[k]).map((k) => (w[k] === true || w[k] === 1 ? FACTOR_DE[k] : `${FACTOR_DE[k]} ${nf1.format(w[k])} ×`)).join(", ");
 
+  const curHold = () => (S.holdThr === 45 && S.backtest && S.backtest.hold45 ? S.backtest.hold45 : S.backtest && S.backtest.hold);
   function holdHtml(h) {
     if (!h || !h.horizons) return "";
+    const thrSeg = S.backtest && S.backtest.hold45 ? `<div class="controls"><div class="segmented small" id="holdThr" role="radiogroup" aria-label="Mindestpunktzahl"><button type="button" data-v="40" aria-pressed="${h.min_score === 40}">ab 40 Punkten</button><button type="button" data-v="45" aria-pressed="${h.min_score === 45}">ab 45 Punkten</button></div></div>` : "";
+    const exs = h.horizons.map((x) => x.all.excess), exLo = Math.min(...exs), exHi = Math.max(...exs);
     const sel = h.horizons.find((x) => x.months === (S.holdSel || 6)) || h.horizons[0];
     const mon = (m) => (m === 1 ? "1 Monat" : `${m} Monate`);
     const best = [...h.horizons].sort((a, b) => b.portfolio.total - a.portfolio.total)[0];
@@ -927,8 +930,8 @@
     [...new Set(c.map((x) => x.day.slice(0, 4)))].forEach((y, j) => { const i = c.findIndex((x) => x.day.slice(0, 4) === y); if (i > 0 && j % 2 === 1) g += `<text x="${sx(i)}" y="${H - 6}" text-anchor="middle">${y}</text>`; });
     const path = (k) => c.map((x, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)},${sy(x.values[k]).toFixed(1)}`).join("");
     const ex = (a) => (a ? `<span class="${cls(a.excess)}">${pct(a.excess)}</span>` : "–");
-    return `<h3 class="section-head">Nur Aktien ab ${h.min_score} Punkten kaufen und halten</h3>
-      <div class="card note-card ${anyBeat ? "" : "warn"}"><p><b>${anyBeat ? "Mindestens eine Haltedauer hätte den S&P 500 geschlagen." : "Keine Haltedauer hätte den S&P 500 geschlagen."}</b> Von ${fmtDate(h.first)} bis ${fmtDate(h.last)} gab es ${nf0.format(h.signals)} Signale mit mindestens ${h.min_score} Punkten in ${nf0.format(h.stocks)} Aktien. Je Kauf lagen die Aktien im Schnitt etwa gleichauf mit dem Index, aber weniger als die Hälfte hat ihn geschlagen, weil wenige große Gewinner viele Verlierer ausgleichen. Am besten schnitt das Halten über ${mon(best.months)} ab, das Depot wuchs um ${pct(best.portfolio.total)}, der S&amp;P 500 im selben Zeitraum um ${pct(best.portfolio.spy_total)}. Längeres Halten war durchweg besser als häufiges Umschichten.</p></div>
+    return `<h3 class="section-head">Nur Aktien ab einer Mindestpunktzahl kaufen und halten</h3>${thrSeg}
+      <div class="card note-card ${anyBeat ? "" : "warn"}"><p><b>${anyBeat ? "Mindestens eine Haltedauer hätte den S&P 500 geschlagen." : "Keine Haltedauer hätte den S&P 500 geschlagen."}</b> Von ${fmtDate(h.first)} bis ${fmtDate(h.last)} gab es ${nf0.format(h.signals)} Signale mit mindestens ${h.min_score} Punkten in ${nf0.format(h.stocks)} Aktien. Je Kauf lagen die Aktien im Schnitt zwischen ${pct(exLo)} und ${pct(exHi)} vom Index entfernt, aber weniger als die Hälfte hat ihn geschlagen, weil wenige große Gewinner viele Verlierer ausgleichen. Am besten schnitt das Halten über ${mon(best.months)} ab, das Depot wuchs um ${pct(best.portfolio.total)}, der S&amp;P 500 im selben Zeitraum um ${pct(best.portfolio.spy_total)}. Längeres Halten war durchweg besser als häufiges Umschichten.</p></div>
       <div class="card table-card" style="margin-top:10px"><table class="bt"><thead><tr><th>Haltedauer</th><th>Käufe</th><th>Ø je Kauf</th><th>S&amp;P gleiche Zeit</th><th>Unterschied</th><th>besser als Index</th><th>Depot pro Jahr</th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="controls"><div class="segmented small" id="holdSeg" role="radiogroup" aria-label="Haltedauer">${h.horizons.map((x) => `<button type="button" data-v="${x.months}" aria-pressed="${x.months === sel.months}">${mon(x.months)}</button>`).join("")}</div></div>
       <div class="card chart-card"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Depot bei ${mon(sel.months)} Haltedauer gegen S&P 500">${g}
@@ -940,11 +943,12 @@
       <p class="footnote">Jede Aktie wurde zum Monatsanfang nach Erreichen von ${h.min_score} Punkten gekauft und nach der Haltedauer verkauft. Eine Aktie im Depot wird erst nach Ablauf der Haltedauer erneut gekauft. Alle offenen Positionen sind gleich gewichtet. Beste Einzelkäufe bei ${mon(sel.months)}: ${sel.best.map((t) => `${t.ticker} ${pct(t.ret)}`).join(", ")}. Schlechteste: ${sel.worst.map((t) => `${t.ticker} ${pct(t.ret)}`).join(", ")}. Ohne Kosten und Steuern.</p>`;
   }
   document.addEventListener("pointerdown", (e) => {
-    const bt = e.target.closest("#holdSeg button");
+    const bt = e.target.closest("#holdSeg button, #holdThr button");
     if (!bt || !S.backtest || !S.backtest.hold) return;
-    S.holdSel = +bt.dataset.v;
-    $("holdBox").innerHTML = holdHtml(S.backtest.hold);
+    if (bt.closest("#holdThr")) S.holdThr = +bt.dataset.v; else S.holdSel = +bt.dataset.v;
+    $("holdBox").innerHTML = holdHtml(curHold());
     segmented($("holdSeg"), () => {});
+    segmented($("holdThr"), () => {});
   });
   function researchHtml(r) {
     if (!r || !r.curve) return "";
@@ -1061,9 +1065,9 @@
     const fmtM = (m) => m ? `<span class="${cls(m.excess)}">${pct(m.excess)}</span>` : "–";
     const row = (r) => `<tr><th scope="row">${esc(r.name)}</th><td>${r.m1 ? nf0.format(r.m1.n) : "–"}</td><td>${r.m1 ? pct(r.m1.avg) : "–"}</td><td>${fmtM(r.m1)}</td><td>${r.m1 ? nf0.format(r.m1.hit * 100) + " %" : "–"}</td><td>${fmtM(r.m3)}</td><td>${r.m3 ? nf0.format(r.m3.hit * 100) + " %" : "–"}</td></tr>`;
     const head = `<thead><tr><th>Signal</th><th>Fälle</th><th>Ø 1 Monat</th><th>vs. S&amp;P 1M</th><th>Treffer 1M</th><th>vs. S&amp;P 3M</th><th>Treffer 3M</th></tr></thead>`;
-    requestAnimationFrame(() => segmented($("holdSeg"), () => {}));
+    requestAnimationFrame(() => { segmented($("holdSeg"), () => {}); segmented($("holdThr"), () => {}); });
     $("btBox").innerHTML = `
-      <div id="holdBox">${holdHtml(b.hold)}</div>
+      <div id="holdBox">${holdHtml(curHold())}</div>
       ${researchHtml(b.research)}
       ${fiveYearHtml(b.fiveyear)}
       ${calibHtml(c)}

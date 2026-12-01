@@ -24,7 +24,7 @@ import model  # noqa: E402
 import signals  # noqa: E402
 
 DATA = Path(__file__).resolve().parent.parent / "data"
-MIN_SCORE = 40
+MIN_SCORE = int(__import__("os").environ.get("MIN_SCORE", "40"))
 HORIZONS = {1: 21, 3: 63, 6: 126, 12: 252}
 SPLIT = "2025-01-01"
 
@@ -127,7 +127,7 @@ def main():
         print(f"{hm:2} M: n={a['all']['n']:4} avg {a['all']['avg']:+.3f} excess {a['all']['excess']:+.3f} hit {a['all']['hit']:.2f} | "
               f"vor 2025 excess {a['before_2025']['excess'] if a['before_2025'] else None} | Depot {a['portfolio']['total']:+.2f} vs SPY {a['portfolio']['spy_total']:+.2f} "
               f"(investiert {invested}/{len(curve)} Monate)", file=sys.stderr)
-    (DATA / "hold_test.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
+    (DATA / ("hold_test.json" if MIN_SCORE == 40 else f"hold_test_{MIN_SCORE}.json")).write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
 
 
 if __name__ == "__main__":
