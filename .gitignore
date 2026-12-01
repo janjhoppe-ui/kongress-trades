@@ -3,3 +3,4 @@ __pycache__/
 fetch.log
 *.log
 data/cache/bt_obs.json
+data/cache/bt_obs_5y.json

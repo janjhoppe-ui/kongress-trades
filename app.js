@@ -909,6 +909,7 @@
 
   function fiveYearHtml(f) {
     if (!f || !f.curve || !f.curve.length) return "";
+    const pp = (x) => `${x > 0.0005 ? "+" : x < -0.0005 ? "−" : ""}${nf1.format(Math.abs(x * 100))}`;
     const t = f.total, o = f.out_of_sample_before_2025;
     const W = 640, H = 230, L = 50, R = 12, T = 12, B = 26, n = f.curve.length;
     const vals = f.curve.flatMap((x) => x.values).concat([1]);
@@ -925,17 +926,17 @@
     const verdict = beatO
       ? `In den Jahren vor der Kalibrierung, die das Modell nie gesehen hat, lag es mit ${pct(o.total)} vor dem S&P 500 mit ${pct(o.spy_total)}.`
       : `In den Jahren vor der Kalibrierung, die das Modell nie gesehen hat, lag es mit ${pct(o.total)} hinter dem S&P 500 mit ${pct(o.spy_total)}.`;
-    const rows = f.years.map((y) => `<tr${y.calibration ? ' class="sel"' : ""}><th scope="row">${y.year}${y.calibration ? " · enthält die Lernphase" : ""}</th><td><span class="${cls(y.total)}">${pct(y.total)}</span></td><td>${pct(y.spy_total)}</td><td><span class="${cls(y.total - y.spy_total)}">${pct(y.total - y.spy_total)}</span></td><td>${nf0.format(y.hit * y.months)} von ${y.months}</td></tr>`).join("");
+    const rows = f.years.map((y) => `<tr${y.calibration ? ' class="sel"' : ""}><th scope="row">${y.year}${y.calibration ? " · enthält die Lernphase" : ""}</th><td><span class="${cls(y.total)}">${pct(y.total)}</span></td><td>${pct(y.spy_total)}</td><td><span class="${cls(y.total - y.spy_total)}">${pp(y.total - y.spy_total)}</span></td><td>${nf0.format(y.hit * y.months)} von ${y.months}</td></tr>`).join("");
     return `<h3 class="section-head">Langzeittest über fünf Jahre</h3>
       <div class="card note-card ${beatO ? "" : "warn"}"><p><b>${verdict}</b> Über den ganzen Zeitraum seit ${fmtDate(f.start)} kam das Modell auf ${pct(t.total)}, der S&amp;P 500 auf ${pct(t.spy_total)}. Es hat den Index in ${nf0.format(t.hit * t.months)} von ${t.months} Monaten geschlagen. Der größte zwischenzeitliche Verlust lag bei ${pct(f.max_drawdown)}, beim S&amp;P 500 bei ${pct(f.max_drawdown_spy)}.</p></div>
       <div class="summary">
         <div class="tile"><div class="k">Modell seit ${fmtDate(f.start)}</div><div class="v ${cls(t.total)}">${pct(t.total)}</div><div class="s">Top 10, monatlich neu, ohne Kosten</div></div>
         <div class="tile"><div class="k">S&amp;P 500</div><div class="v ${cls(t.spy_total)}">${pct(t.spy_total)}</div><div class="s">gleicher Zeitraum</div></div>
-        <div class="tile"><div class="k">Vor der Lernphase</div><div class="v ${cls(o.total - o.spy_total)}">${pct(o.total - o.spy_total)}</div><div class="s">Unterschied zum Index bis Februar 2025</div></div></div>
+        <div class="tile"><div class="k">Vor der Lernphase</div><div class="v ${cls(o.total - o.spy_total)}">${pp(o.total - o.spy_total)} Punkte</div><div class="s">Prozentpunkte Unterschied zum Index, Dez. 2021 bis Feb. 2025</div></div></div>
       <div class="card chart-card" style="margin-top:10px"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Fünf Jahre Modell gegen S&P 500">${g}
         <path d="${path(1)}" fill="none" stroke="var(--label-2)" stroke-width="1.8" stroke-dasharray="5 4"/><path d="${path(0)}" fill="none" stroke="var(--blue)" stroke-width="2.4" stroke-linejoin="round"/></svg>
         <div class="legend"><span><i style="background:var(--blue)"></i>Aktuelles Modell</span><span><i style="background:var(--label-2)"></i>S&amp;P 500</span><span>orange markiert die Lernphase</span></div></div>
-      <div class="card table-card" style="margin-top:10px"><table class="bt"><thead><tr><th>Jahr</th><th>Modell</th><th>S&amp;P 500</th><th>Unterschied</th><th>Monate vorn</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt"><thead><tr><th>Jahr</th><th>Modell</th><th>S&amp;P 500</th><th>Unterschied in Prozentpunkten</th><th>Monate vorn</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="footnote">Getestet mit den heutigen Gewichten an ${nf0.format(f.observations)} Fällen aus ${nf0.format(f.insider_rows)} Insiderkäufen und ${nf0.format(f.f13_filings)} 13F Meldungen. Kongresstrades fehlen, weil sie im aktuellen Modell kein Gewicht haben. Je Monat wurden die 60 Aktien mit den stärksten Insider und Investorensignalen bewertet, nur aus ihnen wählt das Modell seine zehn Favoriten. Aktien, die inzwischen von der Börse verschwunden sind, fehlen, das schönt das Ergebnis eher.</p>`;
   }
   function calibHtml(c) {
@@ -977,7 +978,13 @@
   function initBacktest(b) {
     if (!b || !b.curve || !b.curve.length) { $("btBox").innerHTML = `<p class="empty">Der Backtest wird beim nächsten monatlichen Lauf erstellt.</p>`; return; }
     const c = b.calibration;
-    if (c) {
+    const fy = b.fiveyear;
+    if (fy && fy.out_of_sample_before_2025) {
+      const o = fy.out_of_sample_before_2025;
+      $("sigVerdict").textContent = o.total > o.spy_total
+        ? `Im Langzeittest an den Jahren 2021 bis 2025, die das Modell nie gesehen hat, lag es mit ${pct(o.total)} vor dem S&P 500 mit ${pct(o.spy_total)}. Das ist aber kein Beweis für die Zukunft.`
+        : `Im Langzeittest an den Jahren 2021 bis Anfang 2025, die das Modell nie gesehen hat, kam es auf ${pct(o.total)}, der S&P 500 dagegen auf ${pct(o.spy_total)}. Das Modell taugt damit nicht als Kaufgrundlage, nutze die Liste höchstens zur Beobachtung.`;
+    } else if (c) {
       const tn = c.test_result.new;
       $("sigVerdict").textContent = c.robust
         ? `Im Test an Daten, die das Modell vorher nicht kannte, lag es mit ${pct(tn.total)} vor dem S&P 500 mit ${pct(tn.spy_total)}, das ist aber kein Beweis für die Zukunft.`

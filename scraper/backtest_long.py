@@ -126,7 +126,7 @@ def main():
     (DATA / "backtest_5y.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
     print(json.dumps({k: out[k] for k in ("total", "out_of_sample_before_2025", "max_drawdown", "max_drawdown_spy")}, indent=1))
     for y in years:
-        print(y["year"], f"Modell {y['total']:+.3f}  SPY {y['spy_total']:+.3f}  Monate vorn {y['hit']:.2f}  ohne besten {y['avg_excess_without_best']:+.4f}")
+        print(y["year"], f"Modell {y['total']:+.3f}  SPY {y['spy_total']:+.3f}  Monate vorn {y['hit']:.2f}  ohne besten {y['avg_excess_without_best'] or 0:+.4f}")
 
 
 if __name__ == "__main__":
