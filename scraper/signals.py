@@ -205,6 +205,18 @@ def main():
     ranked = sorted(rows, key=lambda x: -(pre[x[0]] + cands[x[0]]["tech"]))
     with_news = {x[0] for x in ranked[:45]} | {x[0] for x in ranked[-15:]}
     shorts = (load("shorts.json") or {}).get("data", {})
+    # sector strength from the hourly sector rotation: is the stock's sector weaker than the market?
+    sec_of = (load("sectors.json") or {}).get("tickers", {})
+    try:
+        sic = json.loads((DATA / "cache" / "sic.json").read_text())
+    except (OSError, ValueError):
+        sic = {}
+    rot = {x["sector"]: x for x in ((load("markets.json") or {}).get("rotation") or {}).get("sectors", [])}
+
+    def sector_state(tk):
+        sec = sec_of.get(tk) or (sic.get(tk) or {}).get("sector")
+        r = rot.get(sec)
+        return sec, (r["name"] if r else None), (r["rel"].get("1m") if r else None)
     picks = []
     for tk, q, t, flags, closes in rows:
         c = cands[tk]
@@ -235,6 +247,8 @@ def main():
             "tech": {"rsi": round(t["rsi"], 1) if t["rsi"] is not None else None,
                      "macd_hist": round(t["macd"]["hist"], 4) if t["macd"] else None, "flags": flags, "pnf": t["pnf"]},
             "news": items[:6], "short": shorts.get(tk),
+            "sector": sector_state(tk)[0], "sector_etf": sector_state(tk)[1], "sector_rel1m": sector_state(tk)[2],
+            "contra": bool(c["insider"] > 0 and sector_state(tk)[2] is not None and sector_state(tk)[2] < 0),
             "spark": [round(x, 2) for x in closes[-130::2]],
         })
 
@@ -248,6 +262,7 @@ def main():
         p["rating"] = "Vorsicht"
     out = {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "market": market_context(),
            "buys": buys, "warnings": warns,
+           "contra": sorted([p for p in picks if p["contra"]], key=lambda p: (-p["components"]["insider"], -p["score"]))[:25],
            "inputs": {"insider_since": cut60, "congress_since": cut90, "f13_period": latest, "investors": used}}
     (DATA / "signals.json").write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
     log(f"buys: {len(buys)}, warnings: {len(warns)}")

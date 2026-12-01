@@ -509,3 +509,8 @@ details.adv > summary { padding: 10px 4px; color: var(--blue); }
 }
 table.bt tbody tr.sel th, table.bt tbody tr.sel td { background: var(--fill); }
 table.bt thead th:first-child { text-align: left; }
+/* insider buys against the market: blue marking */
+.pill.contra { color: #fff; background: var(--blue); }
+.section-head .pill.contra { text-transform: none; letter-spacing: 0; font-size: .6875rem; margin-right: 6px; vertical-align: 1px; }
+.list > li.contra-li { box-shadow: inset 4px 0 0 var(--blue); background: color-mix(in srgb, var(--blue) 6%, var(--card)); }
+.note-card.contra-note { background: color-mix(in srgb, var(--blue) 10%, var(--card)); }
