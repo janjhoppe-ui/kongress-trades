@@ -668,13 +668,41 @@
     const heat = (S.sectors && S.sectors.heat) || {};
     const net = (sec, grp) => { const v = heat[sec] && heat[sec][grp]; if (!v || v.buy + v.sell === 0) return "–"; const n = (v.buy - v.sell) / (v.buy + v.sell); return `<span class="${cls(n)}">${n >= 0 ? "+" : "−"}${nf0.format(Math.abs(n) * 100)} %</span>`; };
     const relc = (v) => `<span class="${cls(v)}">${pct(v)}</span>`;
-    $("rotBox").innerHTML = `<div class="card note-card"><p>${esc(text)}</p></div>
+    // simple view: diverging bars, better or worse than the whole market
+    const rng = S.rotRange || "1m";
+    const rngText = { "1w": "in der letzten Woche", "1m": "im letzten Monat", "3m": "in den letzten drei Monaten" }[rng];
+    const rows = [...secs].filter((x) => x.rel[rng] != null).sort((a, b) => b.rel[rng] - a.rel[rng]);
+    const maxAbs = Math.max(0.01, ...rows.map((x) => Math.abs(x.rel[rng])));
+    const hot = rows.filter((x) => x.rel[rng] > 0.005).slice(0, 3), cold = rows.filter((x) => x.rel[rng] < -0.005).slice(-3).reverse();
+    const trend = (x) => { const t = x.tail[x.tail.length - 1]; return t.y >= 100 ? ["wird stärker", "up", "↗"] : ["wird schwächer", "down", "↘"]; };
+    const bars = rows.map((x) => {
+      const v = x.rel[rng], w = (Math.abs(v) / maxAbs) * 50, tr = trend(x);
+      return `<div class="flow-row">
+        <span class="flow-name">${esc(x.name)}</span>
+        <span class="flow-track"><span class="flow-mid"></span><i class="${v >= 0 ? "pos" : "neg"}" style="${v >= 0 ? `left:50%;width:${w}%` : `right:50%;width:${w}%`}"></i></span>
+        <span class="flow-val ${cls(v)}">${pct(v)}</span>
+        <span class="flow-trend ${tr[1]}" title="${tr[0]}">${tr[2]} <span>${tr[0]}</span></span></div>`;
+    }).join("");
+    const simple = `${hot.length || cold.length ? `<div class="flow-sum">
+        <div class="tile"><div class="k">Geld fließt hinein</div><div class="v sm2 up">${esc(hot.map((x) => x.name).join(", ") || "–")}</div><div class="s">besser als der Gesamtmarkt ${rngText}</div></div>
+        <div class="tile"><div class="k">Geld fließt heraus</div><div class="v sm2 down">${esc(cold.map((x) => x.name).join(", ") || "–")}</div><div class="s">schlechter als der Gesamtmarkt ${rngText}</div></div></div>` : ""}
+      <div class="controls"><div class="segmented small" id="rotRange" role="radiogroup" aria-label="Zeitraum">
+        <button type="button" data-v="1w" aria-pressed="${rng === "1w"}">1 Woche</button><button type="button" data-v="1m" aria-pressed="${rng === "1m"}">1 Monat</button><button type="button" data-v="3m" aria-pressed="${rng === "3m"}">3 Monate</button></div></div>
+      <div class="card flow-card">
+        <div class="flow-head"><span>← schlechter als der Markt</span><span>S&amp;P 500</span><span>besser als der Markt →</span></div>
+        ${bars}
+      </div>
+      <p class="footnote">So liest du das Diagramm. Die Mittellinie ist der Gesamtmarkt, also der S&amp;P 500. Ein grüner Balken nach rechts heißt, der Sektor ist ${rngText} stärker gestiegen als der Markt, Anleger schichten also eher in diesen Sektor um. Ein roter Balken nach links heißt das Gegenteil, hier wird eher Geld abgezogen. Der Pfeil rechts zeigt, ob sich das gerade verstärkt (↗) oder abschwächt (↘).</p>`;
+    const advanced = `<details class="adv"><summary>Mehr Details für Fortgeschrittene</summary>
+      <div class="card note-card"><p>${esc(text)}</p></div>
       <div class="card chart-card rrg-card"><svg viewBox="0 0 ${W} ${H}" class="rrg" role="img" aria-label="Relative Rotation Graph der elf Sektoren">${g}</svg>
         <p class="footnote" style="margin:4px 6px 2px">Jeder Punkt ist ein Sektor ETF, der Schweif zeigt die letzten ${r.tail_weeks} Wochen. Sektoren drehen typischerweise im Uhrzeigersinn von „sich erholend“ über „führend“ und „schwächer werdend“ nach „nachlaufend“. Tippe auf einen Sektor, um ihn hervorzuheben.</p></div>
       <div class="card table-card" style="margin-top:10px"><table class="bt rot"><thead><tr><th></th><th>Phase</th><th>vor 4 Wochen</th><th>1 Woche</th><th>1 Monat</th><th>3 Monate</th><th>1 Jahr</th><th>Insider netto</th><th>Investoren netto</th></tr></thead><tbody>
         ${by1m.map((x) => `<tr data-rot="${x.symbol}" class="${S.rotSel === x.symbol ? "sel" : ""}"><th scope="row"><i class="dot" style="background:${x._col || "var(--label-3)"}"></i><b>${esc(x.symbol)}</b> ${esc(x.name)}</th><td><span class="pill ${QCLS[x.quadrant] || "same"}">${esc(x.quadrant || "–")}</span></td><td>${esc(x.quadrant_4w || "–")}</td><td>${relc(x.rel["1w"])}</td><td>${relc(x.rel["1m"])}</td><td>${relc(x.rel["3m"])}</td><td>${relc(x.rel["1y"])}</td><td>${net(x.sector, "Insider")}</td><td>${net(x.sector, "Investoren")}</td></tr>`).join("")}
       </tbody></table></div>
-      <p class="footnote">Die Prozentwerte zeigen die Mehr oder Minderrendite jedes SPDR Sektor ETFs gegenüber dem S&amp;P 500 ETF (SPY). Der Graph ist eine Annäherung an den Relative Rotation Graph nach Julius de Kempenaer. Die relative Stärke und ihr Momentum werden über ${r.window_weeks} Wochen normiert, 100 ist neutral. Die Spalten Insider und Investoren zeigen den Nettokaufanteil aus der Branchen Heatmap, so siehst du, ob sie mit dem Markt gehen oder dagegen. Echte Mittelzuflüsse in Dollar sind nicht frei verfügbar, die relative Stärke ist der übliche Ersatz dafür.</p>`;
+      <p class="footnote">Die Prozentwerte zeigen die Mehr oder Minderrendite jedes SPDR Sektor ETFs gegenüber dem S&amp;P 500 ETF (SPY). Der Graph ist eine Annäherung an den Relative Rotation Graph nach Julius de Kempenaer. Die relative Stärke und ihr Momentum werden über ${r.window_weeks} Wochen normiert, 100 ist neutral. Die Spalten Insider und Investoren zeigen den Nettokaufanteil aus der Branchen Heatmap, so siehst du, ob sie mit dem Markt gehen oder dagegen. Echte Mittelzuflüsse in Dollar sind nicht frei verfügbar, die relative Stärke ist der übliche Ersatz dafür.</p></details>`;
+    $("rotBox").innerHTML = simple + advanced;
+    segmented($("rotRange"), (v) => { S.rotRange = v; renderRotation(); });
     $("rotBox").querySelectorAll("[data-rot]").forEach((el) => el.addEventListener("click", () => { S.rotSel = S.rotSel === el.dataset.rot ? "" : el.dataset.rot; renderRotation(); }));
   }
   function renderMarketGrid() {
