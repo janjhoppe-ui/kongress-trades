@@ -202,8 +202,8 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json")])
-      .then(([a, b, c, d, e, f, g, h, k, l]) => { S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json")])
+      .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
   const updatedText = (iso, extra = "") => {
@@ -911,10 +911,10 @@
   const FACTOR_DE = { insider: "Insider", opportunistic_only: "nur ungewöhnliche Insiderkäufe", ceo: "CEO und CFO Bonus", inst: "Investoren", sma200: "200 Tage Linie", rsi: "RSI", mom: "Momentum 12 Monate", rev: "Umkehr 1 Monat", lowvol: "niedrige Schwankung", require_above_200: "nur über 200 Tage Linie" };
   const factorList = (w) => Object.keys(FACTOR_DE).filter((k) => w[k]).map((k) => (w[k] === true || w[k] === 1 ? FACTOR_DE[k] : `${FACTOR_DE[k]} ${nf1.format(w[k])} ×`)).join(", ");
 
-  const curHold = () => (S.holdThr === 45 && S.backtest && S.backtest.hold45 ? S.backtest.hold45 : S.backtest && S.backtest.hold);
+  const curHold = () => (!S.backtest ? null : S.holdThr === 50 && S.backtest.hold50 ? S.backtest.hold50 : S.holdThr === 45 && S.backtest.hold45 ? S.backtest.hold45 : S.backtest.hold);
   function holdHtml(h) {
     if (!h || !h.horizons) return "";
-    const thrSeg = S.backtest && S.backtest.hold45 ? `<div class="controls"><div class="segmented small" id="holdThr" role="radiogroup" aria-label="Mindestpunktzahl"><button type="button" data-v="40" aria-pressed="${h.min_score === 40}">ab 40 Punkten</button><button type="button" data-v="45" aria-pressed="${h.min_score === 45}">ab 45 Punkten</button></div></div>` : "";
+    const thrSeg = S.backtest && S.backtest.hold45 ? `<div class="controls"><div class="segmented small" id="holdThr" role="radiogroup" aria-label="Mindestpunktzahl"><button type="button" data-v="40" aria-pressed="${h.min_score === 40}">ab 40 Punkten</button><button type="button" data-v="45" aria-pressed="${h.min_score === 45}">ab 45 Punkten</button>${S.backtest.hold50 ? `<button type="button" data-v="50" aria-pressed="${h.min_score === 50}">ab 50 Punkten</button>` : ""}</div></div>` : "";
     const exs = h.horizons.map((x) => x.all.excess), exLo = Math.min(...exs), exHi = Math.max(...exs);
     const sel = h.horizons.find((x) => x.months === (S.holdSel || 6)) || h.horizons[0];
     const mon = (m) => (m === 1 ? "1 Monat" : `${m} Monate`);
