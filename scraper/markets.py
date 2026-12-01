@@ -146,6 +146,50 @@ def sector_rotation():
     return {"benchmark": "SPY", "window_weeks": RRG_N, "tail_weeks": RRG_TAIL, "sectors": out}
 
 
+def btc_heatmaps():
+    """Monthly return heatmap and 200 week moving average heatmap for Bitcoin (Yahoo Finance, since 2014)."""
+    p0 = int(dt.datetime(2014, 9, 1, tzinfo=dt.timezone.utc).timestamp())
+    res = None
+    for host in ("query1", "query2"):
+        try:
+            r = s.get(f"https://{host}.finance.yahoo.com/v8/finance/chart/BTC-USD",
+                      params={"period1": p0, "period2": int(time.time()), "interval": "1d"}, timeout=60)
+            if r.ok:
+                res = r.json()["chart"]["result"][0]
+                break
+        except (requests.RequestException, KeyError, TypeError, IndexError, ValueError):
+            pass
+    if not res:
+        return None
+    h = series(res)
+    # month end closes and monthly returns
+    month_end = {}
+    for d, c in h:
+        month_end[d[:7]] = c
+    keys = sorted(month_end)
+    monthly = {}
+    for a, b in zip(keys, keys[1:]):
+        y, m = b[:4], int(b[5:7])
+        monthly.setdefault(y, [None] * 12)[m - 1] = round(month_end[b] / month_end[a] - 1, 4)
+    years = {}
+    for y in sorted(monthly):
+        prev = [k for k in keys if k < f"{y}-01"]
+        base = month_end[prev[-1]] if prev else None
+        last = [k for k in keys if k.startswith(y)][-1]
+        years[y] = round(month_end[last] / base - 1, 4) if base else None
+    # 200 week moving average and its 4 week change
+    wk = weekly([d for d, _ in h], [c for _, c in h])
+    pts = []
+    for i in range(len(wk)):
+        if i < 199:
+            continue
+        wma = sum(c for _, c in wk[i - 199:i + 1]) / 200
+        pts.append([wk[i][0], round(wk[i][1], 2), round(wma, 2)])
+    for i, p in enumerate(pts):
+        p.append(round(p[2] / pts[i - 4][2] - 1, 4) if i >= 4 else None)
+    return {"monthly": monthly, "yearly": years, "wma": pts, "first": h[0][0], "last": h[-1][0]}
+
+
 def main():
     old = json.loads((DATA / "markets.json").read_text()) if (DATA / "markets.json").exists() else {"markets": []}
     old_by = {m["symbol"]: m for m in old.get("markets", [])}
@@ -189,10 +233,16 @@ def main():
     except Exception as e:  # noqa: BLE001  keep the market quotes even if this part fails
         print(f"sector rotation failed: {e!r}", file=sys.stderr)
         rotation = old.get("rotation")
+    try:
+        btc = btc_heatmaps()
+    except Exception as e:  # noqa: BLE001
+        print(f"bitcoin heatmap failed: {e!r}", file=sys.stderr)
+        btc = None
+    btc = btc or old.get("btc")
     fx = chart("EURUSD=X", "5d", "1d")
     eurusd = fx["meta"].get("regularMarketPrice") if fx else old.get("eurusd")
     (DATA / "markets.json").write_text(json.dumps(
-        {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "eurusd": eurusd, "markets": out, "rotation": rotation},
+        {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "eurusd": eurusd, "markets": out, "rotation": rotation, "btc": btc},
         separators=(",", ":")))
     print(f"markets: {len(out)}", file=sys.stderr)
 

@@ -609,10 +609,71 @@
     if (!d || !d.markets.length) { subtitles.maerkte = "Noch keine Kursdaten vorhanden"; return; }
     subtitles.maerkte = updatedText(d.updated, " · stündliche Aktualisierung");
     $("mNote").textContent = "Kurse von Yahoo Finance. Indizes in Punkten, Gold und Silber als Terminkontrakt je Feinunze in US Dollar, Kryptowährungen in US Dollar. Die Seite wird jede Stunde aktualisiert, am Wochenende handeln nur Kryptowährungen. Zum Abfahren des Diagramms mit dem Finger oder der Maus über die Kurve fahren.";
-    renderMarketGrid(); renderMarketDetail(); renderRotation();
+    renderMarketGrid(); renderMarketDetail(); renderRotation(); renderBtc();
   }
   const QCLS = { "Führend": "add", "Schwächer werdend": "cut", "Nachlaufend": "out", "Sich erholend": "new" };
   const QCOL = { "Führend": "var(--green-dot)", "Schwächer werdend": "#ff9f0a", "Nachlaufend": "var(--red-dot)", "Sich erholend": "var(--blue)" };
+
+  function renderBtc() {
+    const b = S.markets && S.markets.btc;
+    if (!b) { $("btcBox").innerHTML = `<p class="empty">Die Bitcoin Daten werden beim nächsten stündlichen Lauf geladen.</p>`; return; }
+    const mode = S.btcMode || "monthly";
+    const seg = `<div class="controls"><div class="segmented small" id="btcSeg" role="radiogroup" aria-label="Ansicht">
+      <button type="button" data-v="monthly" aria-pressed="${mode === "monthly"}">Monatsrenditen</button>
+      <button type="button" data-v="wma" aria-pressed="${mode === "wma"}">200 Wochen Heatmap</button></div></div>`;
+    let body = "";
+    if (mode === "monthly") {
+      const M = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+      const MF = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+      const years = Object.keys(b.monthly).sort().reverse();
+      const nowM = b.last.slice(0, 7);
+      const cell = (v, y, i) => {
+        if (v == null) return `<td class="bh-empty"></td>`;
+        const a = Math.min(0.9, 0.12 + Math.abs(v) * 2.2);
+        const col = v >= 0 ? "var(--green-dot)" : "var(--red-dot)";
+        const running = `${y}-${String(i + 1).padStart(2, "0")}` === nowM;
+        return `<td style="background:color-mix(in srgb, ${col} ${Math.round(a * 100)}%, transparent)"${running ? ' class="bh-run" title="laufender Monat"' : ""}>${v > 0 ? "+" : v < 0 ? "−" : ""}${nf0.format(Math.abs(v * 100))}</td>`;
+      };
+      const avg = M.map((_, i) => { const xs = years.map((y) => b.monthly[y][i]).filter((v) => v != null && !(`${years[0]}-${String(i + 1).padStart(2, "0")}` === nowM && v === b.monthly[years[0]][i])); return xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : null; });
+      const pos = M.map((_, i) => { const xs = years.map((y) => b.monthly[y][i]).filter((v) => v != null); return xs.length ? `${xs.filter((v) => v > 0).length}/${xs.length}` : ""; });
+      const best = avg.indexOf(Math.max(...avg.filter((v) => v != null))), worst = avg.indexOf(Math.min(...avg.filter((v) => v != null)));
+      body = `<div class="card note-card"><p>Jedes Feld zeigt, um wie viel Prozent Bitcoin in diesem Monat gestiegen oder gefallen ist. Im Durchschnitt seit ${b.first.slice(0, 4)} war der ${MF[best]} am stärksten (${pct(avg[best])}) und der ${MF[worst]} am schwächsten (${pct(avg[worst])}). Durchschnittswerte über so wenige Jahre sind aber stark vom Zufall geprägt.</p></div>
+        <div class="card table-card" style="margin-top:10px"><table class="bheat"><thead><tr><th></th>${M.map((m) => `<th>${m}</th>`).join("")}<th>Jahr</th></tr></thead><tbody>
+        ${years.map((y) => `<tr><th scope="row">${y}</th>${b.monthly[y].map((v, i) => cell(v, y, i)).join("")}${cell(b.yearly[y], "", -1).replace("<td", '<td class="bh-year"')}</tr>`).join("")}
+        <tr class="bh-sum"><th scope="row">Ø in %</th>${avg.map((v) => (v == null ? "<td></td>" : `<td class="${cls(v)}">${v > 0.0005 ? "+" : v < -0.0005 ? "−" : ""}${nf1.format(Math.abs(v * 100))}</td>`)).join("")}<td></td></tr>
+        <tr class="bh-sum"><th scope="row">im Plus</th>${pos.map((x) => `<td>${x}</td>`).join("")}<td></td></tr></tbody></table></div>
+        <p class="footnote">Monatsrenditen aus Schlusskursen von Yahoo Finance in US Dollar. Der laufende Monat ist umrandet und noch nicht abgeschlossen, er zählt nicht zum Durchschnitt.</p>`;
+    } else {
+      const pts = b.wma;
+      const W = Math.max(320, Math.min(900, ($("btcBox").clientWidth || 640) - 16)), H = W < 560 ? Math.round(W * 0.9) : 380, L = 56, R = 12, T = 12, B = 26;
+      const lp = (v) => Math.log10(v);
+      const vals = pts.flatMap((p) => [p[1], p[2]]);
+      const lo = lp(Math.min(...vals)) - 0.05, hi = lp(Math.max(...vals)) + 0.05;
+      const t0 = +new Date(pts[0][0]), t1 = +new Date(pts[pts.length - 1][0]);
+      const sx = (d) => L + ((+new Date(d) - t0) / (t1 - t0)) * (W - L - R), sy = (v) => T + ((hi - lp(v)) / (hi - lo)) * (H - T - B);
+      const STOPS = [[0, [61, 90, 254]], [0.02, [0, 176, 255]], [0.04, [0, 200, 83]], [0.06, [255, 214, 0]], [0.08, [255, 145, 0]], [0.1, [255, 23, 68]]];
+      const colorOf = (c) => {
+        if (c == null) return "rgb(142,142,147)";
+        if (c <= 0) return `rgb(${STOPS[0][1]})`;
+        for (let i = 1; i < STOPS.length; i++) if (c <= STOPS[i][0]) { const [a, ca] = STOPS[i - 1], [z, cz] = STOPS[i], f = (c - a) / (z - a); return `rgb(${ca.map((x, k) => Math.round(x + (cz[k] - x) * f)).join(",")})`; }
+        return `rgb(${STOPS[STOPS.length - 1][1]})`;
+      };
+      let g = "";
+      for (let e = Math.ceil(lo); e <= Math.floor(hi); e++) { const v = 10 ** e, y = sy(v).toFixed(1); g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${(+y + 4).toFixed(1)}" text-anchor="end">${v >= 1000 ? nf0.format(v / 1000) + " Tsd." : nf0.format(v)}</text>`; }
+      for (let y = +pts[0][0].slice(0, 4) + 1; y <= +pts[pts.length - 1][0].slice(0, 4); y += 2) g += `<text x="${sx(y + "-01-01").toFixed(1)}" y="${H - 6}" text-anchor="middle">${y}</text>`;
+      g += `<path d="${pts.map((p, i) => `${i ? "L" : "M"}${sx(p[0]).toFixed(1)},${sy(p[2]).toFixed(1)}`).join("")}" fill="none" stroke="var(--label-2)" stroke-width="2"/>`;
+      g += pts.map((p) => `<circle cx="${sx(p[0]).toFixed(1)}" cy="${sy(p[1]).toFixed(1)}" r="${W < 560 ? 2.2 : 3}" fill="${colorOf(p[3])}"><title>${fmtDate(p[0])}: ${nf0.format(p[1])} $, 200 Wochen Linie ${nf0.format(p[2])} $, Anstieg der Linie ${pct(p[3])} in 4 Wochen</title></circle>`).join("");
+      const last = pts[pts.length - 1];
+      const dist = last[1] / last[2] - 1;
+      const legend = STOPS.map(([v, c]) => `<span><i style="background:rgb(${c})"></i>${v === 0.1 ? "ab " : ""}${nf0.format(v * 100)} %</span>`).join("");
+      body = `<div class="card note-card"><p>Jeder Punkt ist der Bitcoin Kurs am Ende einer Woche. Die graue Linie ist der Durchschnitt der letzten 200 Wochen, also rund vier Jahre. Die Farbe zeigt, wie stark diese Linie in den letzten vier Wochen gestiegen ist. Rote und orange Punkte markierten in der Vergangenheit überhitzte Phasen nahe an Hochs, blaue Punkte ruhige Phasen. Aktuell liegt Bitcoin ${pct(Math.abs(dist), false)} ${dist >= 0 ? "über" : "unter"} der 200 Wochen Linie, und die Linie ist in vier Wochen um ${pct(last[3])} gestiegen.</p></div>
+        <div class="card chart-card" style="margin-top:10px"><svg viewBox="0 0 ${W} ${H}" class="btc-wma" role="img" aria-label="Bitcoin 200 Wochen Heatmap">${g}</svg>
+          <div class="legend">${legend}<span>Anstieg der 200 Wochen Linie in 4 Wochen</span></div></div>
+        <p class="footnote">Logarithmische Darstellung, Wochenschlusskurse von Yahoo Finance in US Dollar. Die Kurse reichen bei Yahoo bis September 2014 zurück, für den ersten Punkt braucht es 200 Wochen Vorlauf, deshalb beginnt die Grafik im Sommer 2018 und zeigt den Hochpunkt von 2017 nicht. Die Idee stammt von der verbreiteten „200 Week Moving Average Heatmap“. Sie beschreibt vergangene Muster und ist keine Vorhersage.</p>`;
+    }
+    $("btcBox").innerHTML = seg + body;
+    segmented($("btcSeg"), (v) => { S.btcMode = v; renderBtc(); });
+  }
   function renderRotation() {
     const r = S.markets && S.markets.rotation;
     if (!r || !r.sectors.length) { $("rotBox").innerHTML = `<p class="empty">Die Sektordaten werden beim nächsten stündlichen Lauf geladen.</p>`; return; }

@@ -515,3 +515,17 @@ table.bt thead th:first-child { text-align: left; }
 .list > li.contra-li { box-shadow: inset 4px 0 0 var(--blue); background: color-mix(in srgb, var(--blue) 6%, var(--card)); }
 .note-card.contra-note { background: color-mix(in srgb, var(--blue) 10%, var(--card)); }
 td.wrapcell { white-space: normal; text-align: left; min-width: 260px; font-size: .75rem; color: var(--label-2); }
+/* bitcoin heatmaps */
+table.bheat { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: .75rem; min-width: 620px; }
+table.bheat th { color: var(--label-2); font-weight: 500; padding: 4px 2px; text-align: center; }
+table.bheat tbody th { text-align: left; padding-left: 10px; color: var(--label); }
+table.bheat td { text-align: center; padding: 6px 2px; border-radius: 5px; font-weight: 600; color: var(--label); background: var(--fill); font-variant-numeric: tabular-nums; }
+table.bheat td.bh-empty { background: transparent; }
+table.bheat td.bh-year { font-weight: 750; }
+table.bheat td.bh-run { box-shadow: inset 0 0 0 1.5px var(--label-2); }
+table.bheat tr.bh-sum td { background: transparent; font-weight: 600; color: var(--label-2); }
+table.bheat tr.bh-sum td.up { color: var(--green); }
+table.bheat tr.bh-sum td.down { color: var(--red); }
+.btc-wma { display: block; width: 100%; height: auto; }
+.btc-wma text { fill: var(--label-2); font-size: 11px; }
+table.bheat td, table.bheat th { white-space: nowrap; }
