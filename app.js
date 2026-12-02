@@ -821,38 +821,16 @@
   function renderBtc() {
     const b = S.markets && S.markets.btc;
     if (!b) { $("btcBox").innerHTML = `<p class="empty">Die Bitcoin Daten werden beim nächsten täglichen Lauf geladen.</p>`; return; }
-    const mode = S.btcMode || (S.markets.btc_oi ? "oi" : "monthly");
+    const mode = S.btcMode || (S.markets.btc_oi ? "oi" : b.weekly ? "wl" : "wma");
     const seg = `<div class="controls"><div class="segmented small" id="btcSeg" role="radiogroup" aria-label="Ansicht">
       ${S.markets.btc_oi ? `<button type="button" data-v="oi" aria-pressed="${mode === "oi"}">Open Interest</button>` : ""}
       ${b.weekly ? `<button type="button" data-v="wl" aria-pressed="${mode === "wl"}">Wochenlinien</button>` : ""}
-      <button type="button" data-v="monthly" aria-pressed="${mode === "monthly"}">Monate</button>
       <button type="button" data-v="wma" aria-pressed="${mode === "wma"}">200 Wochen</button></div></div>`;
     let body = "";
     if (mode === "oi" && S.markets.btc_oi) {
       body = oiHtml(S.markets.btc_oi);
     } else if (mode === "wl" && b.weekly) {
       body = wlHtml(b.weekly);
-    } else if (mode === "monthly") {
-      const M = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
-      const MF = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-      const years = Object.keys(b.monthly).sort().reverse();
-      const nowM = b.last.slice(0, 7);
-      const cell = (v, y, i) => {
-        if (v == null) return `<td class="bh-empty"></td>`;
-        const a = Math.min(0.9, 0.12 + Math.abs(v) * 2.2);
-        const col = v >= 0 ? "var(--green-dot)" : "var(--red-dot)";
-        const running = `${y}-${String(i + 1).padStart(2, "0")}` === nowM;
-        return `<td style="background:color-mix(in srgb, ${col} ${Math.round(a * 100)}%, transparent)"${running ? ' class="bh-run" title="laufender Monat"' : ""}>${v > 0 ? "+" : v < 0 ? "−" : ""}${nf0.format(Math.abs(v * 100))}</td>`;
-      };
-      const avg = M.map((_, i) => { const xs = years.map((y) => b.monthly[y][i]).filter((v) => v != null && !(`${years[0]}-${String(i + 1).padStart(2, "0")}` === nowM && v === b.monthly[years[0]][i])); return xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : null; });
-      const pos = M.map((_, i) => { const xs = years.map((y) => b.monthly[y][i]).filter((v) => v != null); return xs.length ? `${xs.filter((v) => v > 0).length}/${xs.length}` : ""; });
-      const best = avg.indexOf(Math.max(...avg.filter((v) => v != null))), worst = avg.indexOf(Math.min(...avg.filter((v) => v != null)));
-      body = `<div class="card note-card"><p>Jedes Feld zeigt, um wie viel Prozent Bitcoin in diesem Monat gestiegen oder gefallen ist. Im Durchschnitt seit ${b.first.slice(0, 4)} war der ${MF[best]} am stärksten (${pct(avg[best])}) und der ${MF[worst]} am schwächsten (${pct(avg[worst])}). Durchschnittswerte über so wenige Jahre sind aber stark vom Zufall geprägt.</p></div>
-        <div class="card table-card" style="margin-top:10px"><table class="bheat"><thead><tr><th></th>${M.map((m) => `<th>${m}</th>`).join("")}<th>Jahr</th></tr></thead><tbody>
-        ${years.map((y) => `<tr><th scope="row">${y}</th>${b.monthly[y].map((v, i) => cell(v, y, i)).join("")}${cell(b.yearly[y], "", -1).replace("<td", '<td class="bh-year"')}</tr>`).join("")}
-        <tr class="bh-sum"><th scope="row">Ø in %</th>${avg.map((v) => (v == null ? "<td></td>" : `<td class="${cls(v)}">${v > 0.0005 ? "+" : v < -0.0005 ? "−" : ""}${nf1.format(Math.abs(v * 100))}</td>`)).join("")}<td></td></tr>
-        <tr class="bh-sum"><th scope="row">im Plus</th>${pos.map((x) => `<td>${x}</td>`).join("")}<td></td></tr></tbody></table></div>
-        <p class="footnote">Monatsrenditen aus Schlusskursen von Yahoo Finance in US Dollar. Der laufende Monat ist umrandet und noch nicht abgeschlossen, er zählt nicht zum Durchschnitt.</p>`;
     } else {
       const pts = b.wma;
       const W = Math.max(320, Math.min(900, ($("btcBox").clientWidth || 640) - 16)), H = W < 560 ? Math.round(W * 0.9) : 380, L = 56, R = 12, T = 12, B = 26;
