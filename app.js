@@ -200,8 +200,8 @@
     kongress: () => Promise.all([getJSON("data/trades.json"), getJSON("data/performance.json")]).then(([d, perf]) => initKongress(d, perf)),
     investoren: () => getJSON("data/institutions.json").then(initInvestors),
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
-    trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
+    krypto: () => (S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json")).then(initKrypto),
     empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; })])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
@@ -213,13 +213,19 @@
   };
 
   // ================================================================ router
-  const TITLES = { kongress: "Kongress", investoren: "Investoren", insider: "Insider", trump: "Donald Trump", maerkte: "Märkte", empfehlungen: "Kaufempfehlungen" };
+  const TITLES = { kongress: "Kongress", investoren: "Investoren", insider: "Insider", maerkte: "Märkte", krypto: "Krypto", empfehlungen: "Kaufempfehlungen" };
+  const ORDER = Object.keys(TITLES);
   const subtitles = {};
   let topTabs = null;
-  function setView(v, { scroll = true } = {}) {
+  function setView(v, { scroll = true, dir = 0 } = {}) {
+    if (v === "trump") { v = "insider"; setInsMode("trump"); }
     if (!TITLES[v]) v = "kongress";
     S.view = v;
-    document.querySelectorAll(".page").forEach((p) => (p.hidden = p.id !== "page-" + v));
+    document.querySelectorAll(".page").forEach((p) => {
+      p.hidden = p.id !== "page-" + v;
+      p.classList.remove("from-right", "from-left");
+      if (!p.hidden && dir) { void p.offsetWidth; p.classList.add(dir > 0 ? "from-right" : "from-left"); }
+    });
     document.querySelectorAll(".tabbar button").forEach((b) => (b.dataset.view === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
     topTabs && topTabs.set(v);
     $("title").textContent = TITLES[v];
@@ -232,6 +238,31 @@
     saveUrl();
   }
   addEventListener("hashchange", () => { const v = location.hash.slice(1); if (v && v !== S.view) setView(v); });
+  // swipe left and right to change the page
+  (() => {
+    let sx = 0, sy = 0, st = 0, ok = false;
+    const blocked = (el) => {
+      if (sheetOpen) return true;
+      if (el.closest("input, select, textarea, .segmented, #mdChart, .sheet, .scrim, [data-noswipe]")) return true;
+      for (let n = el; n && n !== document.body; n = n.parentElement) {
+        if (n.scrollWidth > n.clientWidth + 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return true;
+      }
+      return false;
+    };
+    document.addEventListener("touchstart", (e) => {
+      ok = e.touches.length === 1 && !blocked(e.target);
+      if (ok) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); }
+    }, { passive: true });
+    document.addEventListener("touchend", (e) => {
+      if (!ok) return;
+      ok = false;
+      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2 || Date.now() - st > 700) return;
+      const i = ORDER.indexOf(S.view) + (dx < 0 ? 1 : -1);
+      if (i < 0 || i >= ORDER.length) return;
+      setView(ORDER[i], { dir: dx < 0 ? 1 : -1 });
+    }, { passive: true });
+  })();
   topTabs = segmented($("topTabs"), (v) => setView(v));
   document.querySelectorAll(".tabbar button").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
   const bar = $("bar");
@@ -474,6 +505,7 @@
   const usd = (t) => (t.currency === "EUR" ? (S.fx ? t.value * S.fx : t.value * 1.08) : t.value);
   function initInsider(d, bafin) {
     S.ins = d; S.bafin = bafin;
+    if (S.insMode === "trump") return;
     [d && d.trades, bafin && bafin.trades].forEach((arr) => (arr || []).forEach((t) => (t._search = `${t.issuer} ${t.ticker || ""} ${t.owner} ${t.isin || ""}`.toLowerCase())));
     subtitles.insider = S.insMode === "de"
       ? (bafin ? updatedText(bafin.updated, " · Eigengeschäfte von Führungskräften bei der BaFin") : "Noch keine BaFin Daten vorhanden")
@@ -547,7 +579,22 @@
         <h3 class="section-head">Geschäfte</h3><ol class="list trades">${rows.map(insRow).join("")}</ol>`,
     });
   }
-  segmented($("insModeSeg"), (v) => { S.insMode = v; S.insShown = 60; initInsider(S.ins, S.bafin); });
+  function setInsMode(v) {
+    S.insMode = v;
+    const tr = v === "trump";
+    $("insMain").hidden = tr; $("insTrump").hidden = !tr;
+    insSeg && insSeg.set(v);
+    if (tr) {
+      (S.loaded.trump = S.loaded.trump || getJSON("data/trump.json").then(initTrump)).then(() => {
+        subtitles.insider = subtitles.trump || "";
+        if (S.view === "insider" && S.insMode === "trump") $("subtitle").textContent = subtitles.insider;
+      });
+      return;
+    }
+    S.insShown = 60;
+    if (S.ins || S.bafin) initInsider(S.ins, S.bafin);
+  }
+  const insSeg = segmented($("insModeSeg"), (v) => setInsMode(v));
   segmented($("insMin"), (v) => { S.insMin = +v; S.insShown = 60; renderInsider(); });
   $("insQ").addEventListener("input", debounce(() => { S.insShown = 60; renderInsider(); }));
   $("insMore").addEventListener("click", () => { S.insShown += 60; renderInsider(); });
@@ -609,7 +656,18 @@
     if (!d || !d.markets.length) { subtitles.maerkte = "Noch keine Kursdaten vorhanden"; return; }
     subtitles.maerkte = updatedText(d.updated, " · tägliche Aktualisierung");
     $("mNote").textContent = "Kurse von Yahoo Finance. Indizes in Punkten, Gold und Silber als Terminkontrakt je Feinunze in US Dollar, Kryptowährungen in US Dollar. Die Kurse werden einmal täglich am Morgen aktualisiert und zeigen den letzten Schlusskurs, bei Kryptowährungen den Stand am Morgen. Zum Abfahren des Diagramms mit dem Finger oder der Maus über die Kurve fahren.";
-    renderMarketGrid(); renderMarketDetail(); renderRotation(); renderBtc();
+    renderMarketGrid(); renderMarketDetail(); renderRotation();
+  }
+  function initKrypto(d) {
+    S.markets = S.markets || d;
+    if (!S.markets) { subtitles.krypto = "Noch keine Kursdaten vorhanden"; return; }
+    subtitles.krypto = updatedText(S.markets.updated, " · Bitcoin und Ethereum");
+    const rows = [["1 Tag", "change_1d"], ["1 Woche", "change_1w"], ["1 Monat", "change_1m"], ["1 Jahr", "change_1y"]];
+    $("cGrid").innerHTML = S.markets.markets.filter((m) => m.kind === "Kryptowährung").map((m) => `<div class="mcard ccard">
+      <span class="mname"><span>${esc(m.name)}</span>${chgPill(m.change_1d)}</span><span class="mkind">in US Dollar</span>
+      <span class="mprice">${fmtPrice(m, m.price)}</span>${spark(m)}
+      <span class="cchg">${rows.map(([k, f]) => `<span><i>${k}</i><b class="${cls(m[f])}">${pct(m[f])}</b></span>`).join("")}</span></div>`).join("");
+    renderBtc();
   }
   const QCLS = { "Führend": "add", "Schwächer werdend": "cut", "Nachlaufend": "out", "Sich erholend": "new" };
   const QCOL = { "Führend": "var(--green-dot)", "Schwächer werdend": "#ff9f0a", "Nachlaufend": "var(--red-dot)", "Sich erholend": "var(--blue)" };
@@ -1232,7 +1290,7 @@
     if (!b || !b.curve || !b.curve.length) { $("btBox").innerHTML = `<p class="empty">Der Backtest wird beim nächsten monatlichen Lauf erstellt.</p>`; return; }
     const c = b.calibration;
     const fy = b.fiveyear;
-    if (fy && fy.out_of_sample_before_2025) {
+    if (!$("sigVerdict")) { /* verdict box removed */ } else if (fy && fy.out_of_sample_before_2025) {
       const o = fy.out_of_sample_before_2025;
       $("sigVerdict").textContent = o.total > o.spy_total
         ? `Im Langzeittest an den Jahren 2021 bis 2025, die das Modell nie gesehen hat, lag es mit ${pct(o.total)} vor dem S&P 500 mit ${pct(o.spy_total)}. Das ist aber kein Beweis für die Zukunft.`
@@ -1289,7 +1347,7 @@
         <h3 class="section-head">Nachrichten der letzten 14 Tage</h3>
         <ol class="list trades">${(p.news || []).length ? p.news.map((n) => `<li class="trow"><div class="top"><span class="pill ${n.tone > 0 ? "add" : n.tone < 0 ? "out" : "same"}">${n.tone > 0 ? "positiv" : n.tone < 0 ? "negativ" : "neutral"}</span><a class="asset wrap2" style="color:var(--label);font-size:.9375rem" href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a></div><div class="sub">${esc(n.publisher)} · ${new Date(n.time).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} Uhr</div></li>`).join("") : `<li class="empty">Keine aktuellen Schlagzeilen gefunden.</li>`}</ol>
         <h3 class="section-head">Begründung</h3><ol class="list reasons">${p.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ol>
-        <p class="footnote">Keine Anlageberatung.</p>`,
+        `,
     });
   }
 
@@ -1326,7 +1384,7 @@
     if (S.inst) initInvestors(S.inst);
     if (S.ins) initInsider(S.ins, S.bafin);
     if (S.trump) initTrump(S.trump);
-    if (S.markets) initMarkets(S.markets);
+    if (S.markets) { initMarkets(S.markets); if (S.loaded.krypto) initKrypto(S.markets); }
     if (S.sig) { initSignals(S.sig, S.sectors, S.shorts); }
   });
   ccySeg && ccySeg.set(S.ccy);

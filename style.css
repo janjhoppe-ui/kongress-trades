@@ -585,3 +585,22 @@ table.bheat td, table.bheat th { white-space: nowrap; }
 .paper-list .nm { color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .split-note { background: color-mix(in srgb, var(--blue) 9%, var(--card)); margin-top: 10px; }
 @media (max-width: 760px) { .paper-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* page change by swipe */
+.page.from-right { animation: slidein-r .32s cubic-bezier(.2, .8, .2, 1); }
+.page.from-left { animation: slidein-l .32s cubic-bezier(.2, .8, .2, 1); }
+@keyframes slidein-r { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+@keyframes slidein-l { from { opacity: 0; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .page.from-right, .page.from-left { animation: none; } }
+html, body { overscroll-behavior-x: none; }
+
+/* crypto page */
+.crypto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ccard { cursor: default; }
+.ccard:active { transform: none; }
+.cchg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; margin-top: 8px; font-size: .75rem; }
+.cchg span { display: flex; justify-content: space-between; gap: 6px; }
+.cchg i { font-style: normal; color: var(--label-2); }
+@media (max-width: 420px) { .crypto-grid { grid-template-columns: 1fr; } }
+#insModeSeg { display: flex; width: 100%; }
+#insModeSeg button { flex: 1 1 auto; padding: 6px 6px; }
