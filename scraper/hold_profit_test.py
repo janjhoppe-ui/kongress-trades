@@ -50,7 +50,7 @@ def prices_for(tickers):
         else:
             q = signals.quote(tk.replace(".", "-"), rng="since:2014-06-01")
             fetched += 1
-            time.sleep(0.6)
+            time.sleep(1.5)
             if q:
                 f.write_text(json.dumps({"dates": q["dates"], "closes": q["closes"]}))
         if q:

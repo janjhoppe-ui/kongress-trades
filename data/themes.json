@@ -11,28 +11,109 @@
       "match": "doomsday|avengers|marvel|box office",
       "summary": "Avengers: Doomsday ist der größte Marvel Film seit Endgame. Die Vorverkäufe liegen laut Branchenberichten bei über 80 Mio. $ und damit auf Platz drei der Geschichte. Die Prognosen für das Startwochenende in den USA reichen von etwa 260 bis 450 Mio. $. Ein IMAX Start fehlt, weil Dune: Part Three die IMAX Säle für drei Wochen belegt.",
       "scenarios": [
-        {"name": "Rekordstart über 400 Mio. $", "tone": 1, "text": "Ein Rekord ist in den Vorverkäufen schon teilweise eingepreist. Bei früheren Rekordstarts von Disney stieg die Aktie am Montag danach meist nur leicht, weil ein Film allein selten mehr als ein bis zwei Prozent des Konzernumsatzes ausmacht."},
-        {"name": "Start im Rahmen der Erwartungen", "tone": 0, "text": "Liegt der Start zwischen 300 und 400 Mio. $, ist kaum eine Kursreaktion zu erwarten. Wichtiger sind dann die Zahlen der zweiten Woche und das Auslandsgeschäft."},
-        {"name": "Enttäuschung unter 280 Mio. $", "tone": -1, "text": "Ein deutlich schwächerer Start als erwartet würde Zweifel an der Marvel Marke nähren. Dann wäre ein Rücksetzer von einigen Prozent möglich, wie er bei schwachen Starts in den letzten Jahren vorkam."}
+        {
+          "name": "Rekordstart über 400 Mio. $",
+          "tone": 1,
+          "text": "Ein Rekord ist in den Vorverkäufen schon teilweise eingepreist. Bei früheren Rekordstarts von Disney stieg die Aktie am Montag danach meist nur leicht, weil ein Film allein selten mehr als ein bis zwei Prozent des Konzernumsatzes ausmacht."
+        },
+        {
+          "name": "Start im Rahmen der Erwartungen",
+          "tone": 0,
+          "text": "Liegt der Start zwischen 300 und 400 Mio. $, ist kaum eine Kursreaktion zu erwarten. Wichtiger sind dann die Zahlen der zweiten Woche und das Auslandsgeschäft."
+        },
+        {
+          "name": "Enttäuschung unter 280 Mio. $",
+          "tone": -1,
+          "text": "Ein deutlich schwächerer Start als erwartet würde Zweifel an der Marvel Marke nähren. Dann wäre ein Rücksetzer von einigen Prozent möglich, wie er bei schwachen Starts in den letzten Jahren vorkam."
+        }
       ],
       "analog_label": "große Disney Kinostarts seit 2015",
       "base": "Schlusskurs vor dem Kinostart",
-      "windows": [["Montag nach dem Start", 2], ["1 Woche", 5], ["1 Monat", 21]],
+      "windows": [
+        [
+          "Montag nach dem Start",
+          2
+        ],
+        [
+          "1 Woche",
+          5
+        ],
+        [
+          "1 Monat",
+          21
+        ]
+      ],
       "analogs": [
-        {"ticker": "DIS", "date": "2015-12-18", "label": "Star Wars: Das Erwachen der Macht"},
-        {"ticker": "DIS", "date": "2016-12-16", "label": "Rogue One"},
-        {"ticker": "DIS", "date": "2017-12-15", "label": "Star Wars: Die letzten Jedi"},
-        {"ticker": "DIS", "date": "2018-02-16", "label": "Black Panther"},
-        {"ticker": "DIS", "date": "2018-04-27", "label": "Avengers: Infinity War"},
-        {"ticker": "DIS", "date": "2019-04-26", "label": "Avengers: Endgame"},
-        {"ticker": "DIS", "date": "2019-07-19", "label": "Der König der Löwen"},
-        {"ticker": "DIS", "date": "2019-12-20", "label": "Star Wars: Der Aufstieg Skywalkers"},
-        {"ticker": "DIS", "date": "2022-12-16", "label": "Avatar: The Way of Water"},
-        {"ticker": "DIS", "date": "2024-06-14", "label": "Alles steht Kopf 2"},
-        {"ticker": "DIS", "date": "2024-07-26", "label": "Deadpool & Wolverine"},
-        {"ticker": "DIS", "date": "2024-11-27", "label": "Vaiana 2"},
-        {"ticker": "DIS", "date": "2025-11-26", "label": "Zoomania 2"},
-        {"ticker": "DIS", "date": "2025-12-19", "label": "Avatar: Fire and Ash"}
+        {
+          "ticker": "DIS",
+          "date": "2015-12-18",
+          "label": "Star Wars: Das Erwachen der Macht"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2016-12-16",
+          "label": "Rogue One"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2017-12-15",
+          "label": "Star Wars: Die letzten Jedi"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2018-02-16",
+          "label": "Black Panther"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2018-04-27",
+          "label": "Avengers: Infinity War"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2019-04-26",
+          "label": "Avengers: Endgame"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2019-07-19",
+          "label": "Der König der Löwen"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2019-12-20",
+          "label": "Star Wars: Der Aufstieg Skywalkers"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2022-12-16",
+          "label": "Avatar: The Way of Water"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2024-06-14",
+          "label": "Alles steht Kopf 2"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2024-07-26",
+          "label": "Deadpool & Wolverine"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2024-11-27",
+          "label": "Vaiana 2"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2025-11-26",
+          "label": "Zoomania 2"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2025-12-19",
+          "label": "Avatar: Fire and Ash"
+        }
       ]
     },
     {
@@ -45,20 +126,84 @@
       "match": "spacex|merger|merge",
       "summary": "Laut Bloomberg und Wall Street Journal verhandeln Tesla und SpaceX über eine Fusion, die vollständig in Aktien bezahlt werden soll. Genannt wird ein gemeinsamer Wert von etwa 3,4 Billionen $, SpaceX mit rund 1,8 und Tesla mit rund 1,6 Billionen $. Analysten erwarten einen Aufschlag von 20 bis 25 % für Tesla Aktionäre, das Umtauschverhältnis ist aber offen. Beide Verwaltungsräte haben Sonderausschüsse gebildet, Musk hat gesagt, dass der Deal auch scheitern kann. Die Tesla Aktie stieg wegen der Gespräche auf ein Fünfmonatshoch.",
       "scenarios": [
-        {"name": "Ankündigung mit Aufschlag", "tone": 1, "text": "Wird ein Aufschlag im erwarteten Rahmen verkündet, ist ein Teil davon schon im Kurs. Bei früheren Übernahmen, die vorher durch Berichte bekannt waren, fiel der Kurssprung am Tag der Ankündigung deshalb meist viel kleiner aus als der Aufschlag selbst."},
-        {"name": "Ankündigung ohne nennenswerten Aufschlag", "tone": -1, "text": "Bekommen Tesla Aktionäre wenig oder keinen Aufschlag, dürfte ein Teil des Anstiegs der letzten Wochen wieder verloren gehen. Bei der Übernahme von SolarCity durch Tesla 2016 fiel die Tesla Aktie am Tag nach der Ankündigung um gut 10 %, weil Anleger Interessenkonflikte sahen."},
-        {"name": "Gespräche scheitern", "tone": -1, "text": "Platzen die Gespräche, ist ein Rücksetzer auf das Niveau vor den ersten Berichten das naheliegende Szenario."}
+        {
+          "name": "Ankündigung mit Aufschlag",
+          "tone": 1,
+          "text": "Wird ein Aufschlag im erwarteten Rahmen verkündet, ist ein Teil davon schon im Kurs. Bei früheren Übernahmen, die vorher durch Berichte bekannt waren, fiel der Kurssprung am Tag der Ankündigung deshalb meist viel kleiner aus als der Aufschlag selbst."
+        },
+        {
+          "name": "Ankündigung ohne nennenswerten Aufschlag",
+          "tone": -1,
+          "text": "Bekommen Tesla Aktionäre wenig oder keinen Aufschlag, dürfte ein Teil des Anstiegs der letzten Wochen wieder verloren gehen. Bei der Übernahme von SolarCity durch Tesla 2016 fiel die Tesla Aktie am Tag nach der Ankündigung um gut 10 %, weil Anleger Interessenkonflikte sahen."
+        },
+        {
+          "name": "Gespräche scheitern",
+          "tone": -1,
+          "text": "Platzen die Gespräche, ist ein Rücksetzer auf das Niveau vor den ersten Berichten das naheliegende Szenario."
+        }
       ],
-      "analog_label": "Kursreaktion am Tag der Ankündigung bei früheren Fällen",
+      "analog_label": "Kursreaktion der beteiligten Aktie am Tag der Ankündigung großer Fusionen",
       "base": "Schlusskurs vor der Ankündigung",
-      "windows": [["1 Tag", 1], ["1 Woche", 5], ["1 Monat", 21]],
+      "windows": [
+        [
+          "1 Tag",
+          1
+        ],
+        [
+          "1 Woche",
+          5
+        ],
+        [
+          "1 Monat",
+          21
+        ]
+      ],
       "analogs": [
-        {"ticker": "TSLA", "date": "2016-06-22", "label": "Tesla übernimmt SolarCity (Tesla als Käufer)"},
-        {"ticker": "XLNX", "date": "2020-10-27", "label": "AMD übernimmt Xilinx in Aktien (Ziel, vorher Gerüchte)"},
-        {"ticker": "PXD", "date": "2023-10-11", "label": "Exxon übernimmt Pioneer in Aktien (Ziel, vorher Gerüchte)"},
-        {"ticker": "HES", "date": "2023-10-23", "label": "Chevron übernimmt Hess in Aktien (Ziel)"},
-        {"ticker": "ATVI", "date": "2022-01-18", "label": "Microsoft übernimmt Activision (Ziel, bar)"},
-        {"ticker": "FOXA", "date": "2017-12-14", "label": "Disney übernimmt Teile von Fox (Ziel, vorher Gerüchte)"}
+        {
+          "ticker": "TSLA",
+          "date": "2016-06-22",
+          "label": "Tesla übernimmt SolarCity, ebenfalls eine Musk Firma (Tesla als Käufer)"
+        },
+        {
+          "ticker": "AMD",
+          "date": "2020-10-27",
+          "label": "AMD übernimmt Xilinx in Aktien (Käufer)"
+        },
+        {
+          "ticker": "XOM",
+          "date": "2023-10-11",
+          "label": "Exxon übernimmt Pioneer in Aktien (Käufer)"
+        },
+        {
+          "ticker": "CVX",
+          "date": "2023-10-23",
+          "label": "Chevron übernimmt Hess in Aktien (Käufer)"
+        },
+        {
+          "ticker": "MSFT",
+          "date": "2022-01-18",
+          "label": "Microsoft übernimmt Activision (Käufer, bar)"
+        },
+        {
+          "ticker": "DIS",
+          "date": "2017-12-14",
+          "label": "Disney übernimmt Teile von Fox (Käufer)"
+        },
+        {
+          "ticker": "AVGO",
+          "date": "2022-05-26",
+          "label": "Broadcom übernimmt VMware (Käufer)"
+        },
+        {
+          "ticker": "COF",
+          "date": "2024-02-20",
+          "label": "Capital One übernimmt Discover in Aktien (Käufer)"
+        },
+        {
+          "ticker": "SNPS",
+          "date": "2024-01-16",
+          "label": "Synopsys übernimmt Ansys (Käufer)"
+        }
       ]
     }
   ]

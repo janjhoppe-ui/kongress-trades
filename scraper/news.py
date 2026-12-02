@@ -220,6 +220,13 @@ def main():
     th = themes(spy)
     items = feed(tickers)
     arc = update_archive(items, spy)
+    # the theme search often finds little, so the stock's own headlines that match the theme are added
+    for t, c in zip(th, cfg["themes"]):
+        rx = re.compile(c.get("match", "."), re.I)
+        have = {h["title"] for h in t["headlines"]}
+        t["headlines"] += [{k: it[k] for k in ("title", "publisher", "link", "time", "tone")} for it in items
+                           if it["ticker"] == t["ticker"] and rx.search(it["title"]) and it["title"] not in have]
+        t["headlines"] = sorted(t["headlines"], key=lambda h: h["time"], reverse=True)[:6]
     by_cat = {c["cat"]: c for c in arc["categories"]}
     for it in items:
         c = by_cat.get(it["cats"][0] if it["cats"] else "Ohne Kategorie")
