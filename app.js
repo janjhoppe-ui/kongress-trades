@@ -203,7 +203,7 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
     krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json")]).then(([m, ind, bt]) => { S.btcInd = ind; S.btcBt = bt; initKrypto(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; })])
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; })])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
@@ -1282,6 +1282,20 @@
       <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Variante</th><th>vor 2025</th><th>pro Jahr seit ${v.first.slice(0, 4)}</th><th>Monate investiert</th><th>Ø Mehrrendite je investiertem Monat</th><th>größter Verlust</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="footnote">Die Regeln wurden festgelegt, bevor ein Ergebnis bekannt war. KGV aus dem Börsenwert am Vortag und dem Jahresgewinn des letzten bereits veröffentlichten Geschäftsjahrs laut SEC. Ein KGV war für ${nf0.format(v.candidates_with_kgv)} von ${nf0.format(v.candidates)} Kaufkandidaten berechenbar, davon waren nur ${nf0.format(v.candidates_profitable)} profitabel. Viele Firmen mit Insiderkäufen schreiben also Verluste. Monatlich die zehn Aktien mit den meisten Punkten, einen Monat gehalten, ohne Kosten.</p>`;
   }
+  function winnerHtml(h) {
+    if (!h || !h.levels) return "";
+    const lv = h.levels.find((l) => l.min === 45) || h.levels[0];
+    const base = lv.variants[0], ext = lv.variants.slice(1);
+    const better = ext.filter((v) => v.per_year > base.per_year);
+    const K = Object.keys(h.indices);
+    const rows = lv.variants.map((v) => `<tr${v.key === "B" ? ' class="bt-sel"' : ""}><th scope="row">${esc(v.name)}<span class="bt-sub">${v.n} Käufe · Ø ${nf0.format(v.avg_days)} Handelstage${v.extended ? ` · ${nf0.format(v.extended * 100)} % verlängert` : ""}</span></th>
+      <td class="${cls(v.avg)}">${pct(v.avg)}<span class="bt-sub">Median ${pct(v.median)}</span></td><td class="${cls(v.per_year)}">${pct(v.per_year)}</td>
+      ${K.map((k) => `<td>${pct(v.vs[k].per_year)}<span class="bt-sub">geschlagen ${nf0.format(v.vs[k].beat * 100)} %</span></td>`).join("")}</tr>`).join("");
+    return `<h3 class="section-head">Gewinner länger laufen lassen</h3>
+      <div class="card note-card ${better.length ? "" : "warn"}"><p><b>${better.length ? `${better.length} von ${ext.length} Regeln waren besser als ein Monat.` : "Keine der Regeln war besser als nach einem Monat zu verkaufen."}</b> Bei allen drei Regeln stieg zwar das Ergebnis je Kauf, weil einzelne starke Aktien länger mitgenommen wurden. Gleichzeitig blieb aber auch mehr Geld in Aktien gebunden, die nach dem guten ersten Monat wieder fielen. Pro Jahr gerechnet kam das heutige Modell auf ${pct(base.per_year)}, die Regeln mit Verlängerung auf ${ext.map((v) => pct(v.per_year)).join(", ")}. Ein guter erster Monat sagte bei diesen Aktien also kaum etwas über die Monate danach.</p></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Regel ab ${lv.min} Punkten</th><th>Ø je Kauf</th><th>pro Jahr gebundenes Kapital</th>${K.map((k) => `<th>${esc(h.indices[k])} gleiche Tage</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="footnote">Die Regeln standen vor dem Test fest. Verlängert wird nur mit Kursen, die am Tag der Entscheidung bekannt waren, höchstens bis 12 Monate. Jeder Kauf wurde über genau dieselben Tage mit drei Indizes verglichen. Der gleich gewichtete S&amp;P 500 und der Russell 2000 der kleineren Firmen sind für Insiderkäufe der fairere Maßstab, weil diese meist bei kleineren Unternehmen vorkommen. Auch gegen diese Indizes lag aber jede Regel zurück. Signale von ${fmtDate(h.first)} bis ${fmtDate(h.last)}, ohne Kosten.</p>`;
+  }
   function holdProfitHtml(h) {
     if (!h || !h.levels) return "";
     const lv = h.levels.find((l) => l.min === 45) || h.levels[0];
@@ -1456,6 +1470,7 @@
       ${variantsHtml(S.variants)}
       ${kgvHtml(S.kgv)}
       ${holdProfitHtml(S.holdProfit)}
+      ${winnerHtml(S.winner)}
       <div id="holdBox">${holdHtml(curHold())}</div>
       ${researchHtml(b.research)}
       ${fiveYearHtml(b.fiveyear)}
