@@ -52,6 +52,12 @@ jobs:
       - name: Musterdepots fortschreiben
         run: python scraper/paper.py
         continue-on-error: true
+      - name: Nachrichten und Themen
+        run: python scraper/news.py
+        continue-on-error: true
+      - name: Tagesrückblick
+        run: python scraper/recap.py
+        continue-on-error: true
       - name: Änderungen committen
         run: |
           git config user.name "github-actions[bot]"

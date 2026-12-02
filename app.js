@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const S = {
-    view: "kongress", loaded: {},
+    view: "news", loaded: {},
     trades: [], perf: null, byMember: new Map(), perfByMember: new Map(),
     rankSort: "avg_ret", rankParty: "", rankChamber: "", kMode: "rank",
     tType: "", tChamber: "", shown: 60, filtered: [],
@@ -199,6 +199,7 @@
   const loaders = {
     kongress: () => Promise.all([getJSON("data/trades.json"), getJSON("data/performance.json")]).then(([d, perf]) => initKongress(d, perf)),
     investoren: () => getJSON("data/institutions.json").then(initInvestors),
+    news: () => Promise.all([getJSON("data/news.json"), getJSON("data/recap.json")]).then(([n, r]) => initNews(n, r)),
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
     krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json")]).then(([m, ind, bt]) => { S.btcInd = ind; S.btcBt = bt; initKrypto(m); }),
@@ -213,13 +214,13 @@
   };
 
   // ================================================================ router
-  const TITLES = { kongress: "Kongress", investoren: "Investoren", insider: "Insider", maerkte: "Märkte", krypto: "Krypto", empfehlungen: "Kaufempfehlungen" };
+  const TITLES = { news: "News", investoren: "Investoren", insider: "Insider", maerkte: "Märkte", krypto: "Krypto", empfehlungen: "Kaufempfehlungen" };
   const ORDER = Object.keys(TITLES);
   const subtitles = {};
   let topTabs = null;
   function setView(v, { scroll = true, dir = 0 } = {}) {
-    if (v === "trump") { v = "insider"; setInsMode("trump"); }
-    if (!TITLES[v]) v = "kongress";
+    if (v === "trump" || v === "kongress") { setInsMode(v); v = "insider"; }
+    if (!TITLES[v]) v = "news";
     S.view = v;
     document.querySelectorAll(".page").forEach((p) => {
       p.hidden = p.id !== "page-" + v;
@@ -230,7 +231,7 @@
     topTabs && topTabs.set(v);
     $("title").textContent = TITLES[v];
     $("barTitle").textContent = TITLES[v];
-    document.title = v === "kongress" ? "Kongress Trades" : `${TITLES[v]} · Kongress Trades`;
+    document.title = v === "news" ? "Kongress Trades" : `${TITLES[v]} · Kongress Trades`;
     $("subtitle").textContent = subtitles[v] || "Daten werden geladen";
     if (scroll) scrollTo({ top: 0 });
     ensure(v).then(() => { if (S.view === v) $("subtitle").textContent = subtitles[v] || ""; requestAnimationFrame(relayoutAll); });
@@ -505,7 +506,7 @@
   const usd = (t) => (t.currency === "EUR" ? (S.fx ? t.value * S.fx : t.value * 1.08) : t.value);
   function initInsider(d, bafin) {
     S.ins = d; S.bafin = bafin;
-    if (S.insMode === "trump") return;
+    if (S.insMode === "trump" || S.insMode === "kongress") return;
     [d && d.trades, bafin && bafin.trades].forEach((arr) => (arr || []).forEach((t) => (t._search = `${t.issuer} ${t.ticker || ""} ${t.owner} ${t.isin || ""}`.toLowerCase())));
     subtitles.insider = S.insMode === "de"
       ? (bafin ? updatedText(bafin.updated, " · Eigengeschäfte von Führungskräften bei der BaFin") : "Noch keine BaFin Daten vorhanden")
@@ -581,9 +582,18 @@
   }
   function setInsMode(v) {
     S.insMode = v;
-    const tr = v === "trump";
-    $("insMain").hidden = tr; $("insTrump").hidden = !tr;
+    const tr = v === "trump", ko = v === "kongress";
+    $("insMain").hidden = tr || ko; $("insTrump").hidden = !tr; $("insKongress").hidden = !ko;
     insSeg && insSeg.set(v);
+    if (ko) {
+      ensure("kongress").then(() => {
+        subtitles.insider = subtitles.kongress || "";
+        if (S.view === "insider" && S.insMode === "kongress") $("subtitle").textContent = subtitles.insider;
+        requestAnimationFrame(relayoutAll);
+      });
+      requestAnimationFrame(relayoutAll);
+      return;
+    }
     if (tr) {
       (S.loaded.trump = S.loaded.trump || getJSON("data/trump.json").then(initTrump)).then(() => {
         subtitles.insider = subtitles.trump || "";
@@ -1459,9 +1469,81 @@
     });
   }
 
+  // ================================================================ NEWS
+  const AREA_CLS = { "Märkte": "same", "Kongress": "new", "Insider": "add", "Deutschland": "add", "Investoren": "new", "Trump": "cut", "Kauftipps": "add", "Krypto": "cut", "News": "same" };
+  const timeDe = (iso) => new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " Uhr";
+  const toneTag = (t) => `<span class="pill ${t > 0 ? "add" : t < 0 ? "out" : "same"}">${t > 0 ? "positiv" : t < 0 ? "negativ" : "neutral"}</span>`;
+  function initNews(d, r) {
+    S.news = d; S.recap = r;
+    subtitles.news = d ? updatedText(d.updated, " · Schlagzeilen von Yahoo Finance") : "Noch keine Nachrichten vorhanden";
+    if (S.view === "news") $("subtitle").textContent = subtitles.news;
+    // recap
+    if (!r || !r.items) $("recapBox").innerHTML = `<p class="empty">Der Rückblick entsteht beim nächsten täglichen Lauf.</p>`;
+    else {
+      const rows = (items) => items.map((i) => `<li><button type="button" class="recap-row" data-goto="${esc(i.view)}"><span class="pill ${AREA_CLS[i.area] || "same"}">${esc(i.area)}</span><span class="recap-text">${esc(i.text)}</span>${chevron}</button></li>`).join("");
+      const hist = (r.history || []).filter((h) => h.items && h.items.length);
+      $("recapBox").innerHTML = `<div class="card"><ol class="recap-list">${rows(r.items)}</ol></div>
+        <p class="footnote">Verglichen mit dem Stand vom ${fmtDate(r.since)}. Neue Meldungen sind solche, die beim letzten Lauf noch nicht auf der Seite standen.</p>
+        ${hist.length ? `<details class="card recap-hist"><summary>Frühere Tage</summary>${hist.map((h) => `<h3 class="section-head">${fmtDate(h.date)}</h3><ol class="recap-list">${rows(h.items)}</ol>`).join("")}</details>` : ""}`;
+    }
+    if (!d) { $("themeBox").innerHTML = `<p class="empty">Die Themen werden beim nächsten täglichen Lauf berechnet.</p>`; $("feedList").innerHTML = ""; $("feedMore").hidden = true; return; }
+    // themes
+    $("themeBox").innerHTML = (d.themes || []).map(themeCard).join("") || `<p class="empty">Keine Themen.</p>`;
+    // feed categories
+    const cats = [...new Set(d.items.flatMap((i) => i.cats))];
+    $("feedCat").innerHTML = `<option value="">Alle Meldungen</option>` + cats.map((c) => `<option value="${esc(c)}"${S.feedCat === c ? " selected" : ""}>${esc(c)}</option>`).join("");
+    S.feedShown = 40; renderFeed();
+    renderReact();
+  }
+  function themeCard(t) {
+    const W = t.windows.map((w) => w[0]);
+    const st0 = t.stats[W[0]], stL = t.stats[W[W.length - 1]];
+    const now = t.now ? `<span class="theme-px">${t.ticker} ${price(t.now.price)} <span class="${cls(t.now.change_1d)}">${pct(t.now.change_1d)}</span></span>` : "";
+    const when = t.days_to != null ? (t.days_to > 0 ? `noch ${t.days_to} ${t.days_to === 1 ? "Tag" : "Tage"}` : t.days_to === 0 ? "heute" : `vor ${-t.days_to} Tagen`) : "Termin offen";
+    const forecast = st0 ? `In den ${st0.n} früheren Fällen (${esc(t.analog_label)}) lag die Aktie nach „${esc(W[0])}“ im Schnitt bei ${pct(st0.avg)}, der Median bei ${pct(st0.median)}. In ${nf0.format(st0.hit * 100)} % der Fälle ging es nach oben, die Spanne reichte von ${pct(st0.min)} bis ${pct(st0.max)}.${stL && stL !== st0 ? ` Nach „${esc(W[W.length - 1])}“ waren es im Schnitt ${pct(stL.avg)}, gegenüber dem S&amp;P 500 ${pct(stL.excess)}.` : ""}` : "Für die Vergleichsfälle liegen noch keine Kurse vor.";
+    const statRow = W.map((w) => { const x = t.stats[w]; return x ? `<td><b class="${cls(x.avg)}">${pct(x.avg)}</b><span class="bt-sub">Median ${pct(x.median)} · ${nf0.format(x.hit * 100)} % im Plus</span><span class="bt-sub">vs. S&amp;P ${pct(x.excess)}</span></td>` : "<td>–</td>"; }).join("");
+    const analogRows = t.analogs.slice().reverse().map((a) => `<tr><th scope="row">${esc(a.label)}<span class="bt-sub">${esc(a.ticker)} · ${fmtDate(a.date)}${a.pre != null ? ` · Vorlauf 20 Tage ${pct(a.pre)}` : ""}</span></th>${W.map((w) => a.ret[w] == null ? "<td>–</td>" : `<td class="${cls(a.ret[w])}">${pct(a.ret[w])}</td>`).join("")}</tr>`).join("");
+    const scen = t.scenarios.map((x) => `<li><span class="pill ${x.tone > 0 ? "add" : x.tone < 0 ? "out" : "same"}">${esc(x.name)}</span><p>${esc(x.text)}</p></li>`).join("");
+    const heads = t.headlines.length ? `<ol class="list trades theme-heads">${t.headlines.map((h) => `<li class="trow"><div class="top">${toneTag(h.tone)}<a class="asset wrap2" style="color:var(--label);font-size:.9375rem" href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a></div><div class="sub">${esc(h.publisher)} · ${timeDe(h.time)}</div></li>`).join("")}</ol>` : `<p class="footnote">Gerade keine passenden Schlagzeilen.</p>`;
+    return `<article class="card theme-card">
+      <div class="theme-head"><div><div class="theme-title">${esc(t.title)}</div><div class="theme-status">${esc(t.status)} · ${when}</div></div>${now}</div>
+      <p class="theme-sum">${esc(t.summary)}</p>
+      <h3 class="theme-sub">Prognose aus früheren Fällen</h3>
+      <p class="theme-fc">${forecast}</p>
+      <div class="table-card"><table class="bt btc-bt"><thead><tr><th>Ab ${esc(t.base)}</th>${W.map((w) => `<th>${esc(w)}</th>`).join("")}</tr></thead><tbody><tr class="bt-sel"><th scope="row">Durchschnitt<span class="bt-sub">${st0 ? st0.n : 0} Fälle</span></th>${statRow}</tr>${analogRows}</tbody></table></div>
+      <h3 class="theme-sub">Szenarien</h3><ol class="theme-scen">${scen}</ol>
+      <h3 class="theme-sub">Aktuelle Schlagzeilen</h3>${heads}
+    </article>`;
+  }
+  function renderFeed() {
+    const d = S.news; if (!d) return;
+    const q = $("feedQ").value.trim().toLowerCase(), c = S.feedCat || "";
+    const r = d.items.filter((i) => (!c || i.cats.includes(c)) && (!q || `${i.title} ${i.tickers.join(" ")}`.toLowerCase().includes(q)));
+    $("feedHead").textContent = `Nachrichten der letzten drei Tage (${r.length.toLocaleString("de-DE")})`;
+    $("feedList").innerHTML = r.length ? r.slice(0, S.feedShown).map((i) => {
+      const ty = i.typical ? `<div class="sub feed-typ">Bisher nach ${esc(i.cats[0] || "solchen Meldungen")}: Ø ${pct(i.typical.r5)} gegenüber dem S&amp;P in 5 Tagen, typische Bewegung ±${pct(i.typical.abs5, false)}${i.typical.dir5 != null ? `, bei ${i.tone > 0 ? "positivem" : "negativem"} Ton Ø ${pct(i.typical.dir5)}` : ""} (${i.typical.n} Fälle)</div>` : "";
+      return `<li class="trow"><div class="top"><span class="tk">${esc(i.ticker)}</span>${i.cats.slice(0, 2).map((x) => `<span class="pill same">${esc(x)}</span>`).join("")}${i.tone ? toneTag(i.tone) : ""}</div>
+        <div class="feed-title"><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a></div>
+        <div class="sub">${esc(i.publisher)} · ${timeDe(i.time)}${i.tickers.length > 1 ? ` · betrifft auch ${esc(i.tickers.filter((x) => x !== i.ticker).join(", "))}` : ""}</div>${ty}</li>`;
+    }).join("") : `<li class="empty">Keine Nachrichten für diese Auswahl.</li>`;
+    $("feedMore").hidden = S.feedShown >= r.length;
+  }
+  function renderReact() {
+    const a = S.news && S.news.archive;
+    if (!a || !a.categories || !a.categories.length) { $("reactBox").innerHTML = `<div class="card note-card"><p>Die Seite sammelt ab jetzt jede Schlagzeile und misst fünf Handelstage später, wie sich die Aktie im Vergleich zum S&amp;P 500 entwickelt hat. Sobald genug Fälle zusammen sind, steht hier, wie stark welche Art von Meldung die Kurse bisher bewegt hat.</p></div>`; return; }
+    const rows = a.categories.slice().sort((x, y) => y.abs5 - x.abs5).map((c) => `<tr><th scope="row">${esc(c.cat)}<span class="bt-sub">${c.n} Fälle</span></th><td class="${cls(c.r1)}">${pct(c.r1)}</td><td class="${cls(c.r5)}">${pct(c.r5)}</td><td>±${pct(c.abs5, false)}</td><td class="${cls(c.pos5)}">${c.pos5 == null ? "–" : pct(c.pos5)}</td><td class="${cls(c.neg5)}">${c.neg5 == null ? "–" : pct(c.neg5)}</td></tr>`).join("");
+    $("reactBox").innerHTML = `<div class="card table-card"><table class="bt btc-bt"><thead><tr><th>Art der Meldung</th><th>1 Tag</th><th>5 Tage</th><th>typische Bewegung</th><th>bei positivem Ton</th><th>bei negativem Ton</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="footnote">Gemessen an ${a.measured.toLocaleString("de-DE")} von ${a.items.toLocaleString("de-DE")} gesammelten Schlagzeilen seit ${fmtDate(a.since)}, jeweils gegenüber dem S&amp;P 500. Meldungen nach Börsenschluss zählen für den nächsten Handelstag. Die typische Bewegung ist der durchschnittliche Betrag der Abweichung, also wie stark sich die Aktie unabhängig von der Richtung bewegt hat. Bei wenigen Fällen sind die Werte stark vom Zufall geprägt.</p>`;
+  }
+  $("feedCat").addEventListener("change", () => { S.feedCat = $("feedCat").value; S.feedShown = 40; renderFeed(); });
+  $("feedQ").addEventListener("input", debounce(() => { S.feedShown = 40; renderFeed(); }));
+  $("feedMore").addEventListener("click", () => { S.feedShown += 40; renderFeed(); });
+
   // ================================================================ global clicks
   document.addEventListener("click", (e) => {
     if (e.target.closest("a")) return;
+    const go = e.target.closest("[data-goto]");
+    if (go) { setView(go.dataset.goto); return; }
     const t = e.target.closest("[data-ticker]");
     if (t) {
       if (sheetOpen) closeSheet();
@@ -1500,6 +1582,5 @@
   // ================================================================ start
   const startView = location.hash.slice(1);
   getJSON("data/markets.json").then((m) => { if (m && m.eurusd) S.fx = m.eurusd; else { S.ccy = "USD"; ccySeg && ccySeg.set("USD"); $("ccySeg").hidden = true; } })
-    .then(() => setView(TITLES[startView] ? startView : "kongress", { scroll: false }));
-  if (startView && startView !== "kongress") setTimeout(() => ensure("kongress"), 300);
+    .then(() => setView(startView || "news", { scroll: false }));
 })();

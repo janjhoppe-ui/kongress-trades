@@ -637,3 +637,30 @@ html, body { overscroll-behavior-x: none; }
 .btc-bt tr.bt-sel { background: color-mix(in srgb, var(--blue) 8%, transparent); }
 .btc-bt tr.bt-base th, .btc-bt tr.bt-base td { border-top: 1px solid var(--sep, #c6c6c8); }
 @media (max-width: 560px) { .btc-bt { font-size: .8125rem; } .btc-bt th, .btc-bt td { padding-left: 5px; padding-right: 5px; } .bt-sub { white-space: normal; } }
+
+/* news page */
+.recap-list { list-style: none; margin: 0; padding: 0; }
+.recap-list li + li { border-top: 1px solid var(--sep, #c6c6c8); }
+.recap-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 10px; gap: 10px; align-items: start; width: 100%; padding: 12px 16px; border: 0; background: none; text-align: left; color: var(--label); font: inherit; cursor: pointer; }
+.recap-row .pill { margin-top: 1px; }
+.recap-row .chev { align-self: center; }
+.recap-text { font-size: .9375rem; line-height: 1.4; }
+.recap-hist { margin-top: 10px; padding: 12px 16px; }
+.recap-hist .recap-row { padding-left: 0; padding-right: 0; }
+.theme-card { padding: 16px; margin-bottom: 12px; }
+.theme-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.theme-title { font-size: 1.1875rem; font-weight: 700; letter-spacing: -.01em; }
+.theme-status { font-size: .8125rem; color: var(--label-2); margin-top: 2px; }
+.theme-px { font-size: .875rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.theme-sum, .theme-fc { font-size: .9375rem; color: var(--label-2); margin: 10px 0 0; max-width: 75ch; }
+.theme-fc { color: var(--label); }
+.theme-sub { font-size: .8125rem; text-transform: uppercase; letter-spacing: .02em; color: var(--label-2); margin: 18px 0 6px; font-weight: 600; }
+.theme-card .table-card { overflow-x: auto; margin-top: 10px; background: var(--fill); border-radius: 10px; }
+.theme-scen { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.theme-scen p { margin: 4px 0 0; font-size: .875rem; color: var(--label-2); }
+.theme-heads { margin-top: 4px; }
+.feed-title { grid-column: 1 / -1; margin: 4px 0 2px; font-size: .9375rem; font-weight: 500; line-height: 1.35; }
+.feed-title a { color: var(--label); text-decoration: none; }
+.feed-typ { grid-column: 1 / -1; color: var(--blue); }
+#feedCat { max-width: 220px; }
+#insModeSeg button { padding: 6px 4px; }
