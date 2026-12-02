@@ -616,48 +616,55 @@
 
 
   function oiHtml(o) {
-    const useBig = S.oiExp === "big";
-    const rows = (useBig ? o.big : o.all).filter((r) => r[0] >= o.spot * 0.5 && r[0] <= o.spot * 1.8);
-    const maxOi = Math.max(1, ...rows.map((r) => Math.max(r[1], r[2])));
-    const shown = rows.filter((r) => r[1] + r[2] >= maxOi * 0.02).sort((a, b) => b[0] - a[0]);
-    const above = rows.filter((r) => r[0] > o.spot), below = rows.filter((r) => r[0] < o.spot);
-    const callWall = above.sort((a, b) => b[1] - a[1])[0], putWall = below.sort((a, b) => b[2] - a[2])[0];
-    const usd = (k) => nf0.format(k) + " $";
-    const btc = (v) => nf0.format(v) + " BTC";
-    const sumCallsAbove = above.reduce((s, r) => s + r[1], 0), sumPutsBelow = below.reduce((s, r) => s + r[2], 0);
-    let spotDone = false;
-    const lines = shown.map((r) => {
-      let pre = "";
-      if (!spotDone && r[0] < o.spot) { spotDone = true; pre = `<div class="oi-spot"><span>Aktueller Kurs ${usd(Math.round(o.spot))}</span></div>`; }
-      const a = (v) => Math.round(25 + (v / maxOi) * 75);
-      return pre + `<div class="oi-row${Math.abs(r[0] - o.spot) / o.spot < 0.03 ? " near" : ""}">
-        <span class="oi-put"><i style="width:${(r[2] / maxOi) * 100}%;opacity:${a(r[2]) / 100}"></i><b>${r[2] >= maxOi * 0.05 ? nf0.format(r[2]) : ""}</b></span>
-        <span class="oi-k">${usd(r[0])}</span>
-        <span class="oi-call"><i style="width:${(r[1] / maxOi) * 100}%;opacity:${a(r[1]) / 100}"></i><b>${r[1] >= maxOi * 0.05 ? nf0.format(r[1]) : ""}</b></span></div>`;
-    }).join("") + (spotDone ? "" : `<div class="oi-spot"><span>Aktueller Kurs ${usd(Math.round(o.spot))}</span></div>`);
+    const step = o.spot > 30000 ? 5000 : 2500;
+    const lo = Math.floor((o.spot * 0.5) / step) * step, hi = Math.ceil((o.spot * 1.7) / step) * step;
+    const buckets = [];
+    for (let k = lo; k < hi; k += step) buckets.push({ from: k, to: k + step, calls: 0, puts: 0 });
+    for (const [k, c, p] of o.all) { const b = buckets.find((x) => k >= x.from && k < x.to); if (b) { b.calls += c; b.puts += p; } }
+    const center = (b) => (b.from + b.to) / 2;
+    const above = buckets.filter((b) => center(b) > o.spot), below = buckets.filter((b) => center(b) < o.spot);
+    const cw = [...above].sort((a, b) => b.calls - a.calls)[0], pw = [...below].sort((a, b) => b.puts - a.puts)[0];
+    const sumUp = above.reduce((s, b) => s + b.calls, 0);
+    const sumDown = below.reduce((s, b) => s + b.puts, 0);
+    const usd = (k) => nf0.format(k / 1000) + " Tsd. $";
+    const range = (b) => `${nf0.format(b.from / 1000)} bis ${nf0.format(b.to / 1000)} Tsd. $`;
+    const W = Math.max(320, Math.min(900, ($("btcBox").clientWidth || 640) - 16)), H = W < 560 ? 300 : 320, L = 8, R = 8, T = 22, B = 30;
+    const mid = T + (H - T - B) / 2, half = (H - T - B) / 2 - 4;
+    const max = Math.max(1, ...buckets.map((b) => Math.max(b.calls, b.puts)));
+    const bw = (W - L - R) / buckets.length;
+    const sx = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
+    let g = `<line x1="${L}" x2="${W - R}" y1="${mid}" y2="${mid}" stroke="var(--sep)"/>`;
+    buckets.forEach((b, i) => {
+      const x = L + i * bw + bw * 0.12, w = bw * 0.76;
+      const hc = (b.calls / max) * half, hp = (b.puts / max) * half;
+      const tip = `${range(b)}: ${nf0.format(b.calls)} BTC Calls, ${nf0.format(b.puts)} BTC Puts`;
+      if (hc > 0.5) g += `<rect x="${x.toFixed(1)}" y="${(mid - hc).toFixed(1)}" width="${w.toFixed(1)}" height="${hc.toFixed(1)}" rx="2" fill="var(--green-dot)" opacity="${(0.45 + 0.55 * b.calls / max).toFixed(2)}"><title>${tip}</title></rect>`;
+      if (hp > 0.5) g += `<rect x="${x.toFixed(1)}" y="${mid.toFixed(1)}" width="${w.toFixed(1)}" height="${hp.toFixed(1)}" rx="2" fill="var(--red-dot)" opacity="${(0.45 + 0.55 * b.puts / max).toFixed(2)}"><title>${tip}</title></rect>`;
+    });
+    const tick = step * (W < 560 ? 4 : 2);
+    for (let k = Math.ceil(lo / tick) * tick; k <= hi; k += tick) g += `<text x="${sx(k).toFixed(1)}" y="${H - 8}" text-anchor="middle">${nf0.format(k / 1000)}k</text>`;
+    const xs = sx(o.spot);
+    g += `<line x1="${xs.toFixed(1)}" x2="${xs.toFixed(1)}" y1="${T - 4}" y2="${H - B}" stroke="var(--blue)" stroke-width="2" stroke-dasharray="4 3"/>
+      <text x="${(xs + 5).toFixed(1)}" y="${T + 6}" class="oi-spotlbl">Kurs heute ${nf0.format(o.spot)} $</text>`;
+    if (cw) g += `<text x="${sx((cw.from + cw.to) / 2).toFixed(1)}" y="${(mid - (cw.calls / max) * half - 5).toFixed(1)}" text-anchor="middle" class="oi-wall">${nf0.format(cw.from / 1000)}k</text>`;
+    if (pw) g += `<text x="${sx((pw.from + pw.to) / 2).toFixed(1)}" y="${(mid + (pw.puts / max) * half + 13).toFixed(1)}" text-anchor="middle" class="oi-wall">${nf0.format(pw.from / 1000)}k</text>`;
     const pcr = o.puts / o.calls;
-    const h = o.history || [];
-    const trend = h.length >= 8 ? h[h.length - 1].calls + h[h.length - 1].puts - (h[h.length - 8].calls + h[h.length - 8].puts) : null;
-    return `<div class="card note-card"><p>Das Diagramm zeigt, wie viele Bitcoin Optionen bei Deribit, der größten Optionsbörse für Bitcoin, auf welchen Preis laufen. Rechts in Grün stehen Calls, also Wetten auf steigende Kurse, links in Rot Puts, also Wetten auf fallende Kurse. Über dem aktuellen Kurs liegt die größte Ansammlung von Calls bei ${callWall ? usd(callWall[0]) + " (" + btc(callWall[1]) + ")" : "–"}, darunter die größte Ansammlung von Puts bei ${putWall ? usd(putWall[0]) + " (" + btc(putWall[2]) + ")" : "–"}. Solche Marken wirken oft wie Magnete oder Bremsen, weil Händler dort ihre Positionen absichern.</p></div>
-      <div class="summary">
-        <div class="tile"><div class="k">Über dem Kurs</div><div class="v">${btc(sumCallsAbove)}</div><div class="s">Calls, größte Marke ${callWall ? usd(callWall[0]) : "–"}</div></div>
-        <div class="tile"><div class="k">Unter dem Kurs</div><div class="v">${btc(sumPutsBelow)}</div><div class="s">Puts, größte Marke ${putWall ? usd(putWall[0]) : "–"}</div></div>
-        <div class="tile"><div class="k">Put Call Verhältnis</div><div class="v">${nf2.format(pcr)}</div><div class="s">${pcr < 0.7 ? "deutlich mehr Calls, eher optimistisch" : pcr > 1 ? "mehr Puts, eher vorsichtig" : "ausgeglichen"}${trend != null ? ` · ${trend >= 0 ? "+" : "−"}${nf0.format(Math.abs(trend))} BTC in 7 Tagen` : ""}</div></div></div>
-      <div class="controls"><div class="segmented small" id="oiSeg" role="radiogroup" aria-label="Verfallstermin">
-        <button type="button" data-v="all" aria-pressed="${!useBig}">Alle Verfallstermine</button>
-        <button type="button" data-v="big" aria-pressed="${useBig}">Großer Verfall ${fmtDate(o.big_expiry)}</button></div></div>
-      ${useBig ? `<p class="footnote" style="margin-top:0">Am ${fmtDate(o.big_expiry)} verfallen Optionen auf ${btc(o.big_expiry_oi)}. Der Max Pain Preis, bei dem die Käufer dieser Optionen insgesamt am meisten verlieren würden, liegt bei ${usd(o.max_pain)}.</p>` : ""}
-      <div class="card oi-card"><div class="oi-head"><span>← Puts in BTC</span><span>Ausübungspreis</span><span>Calls in BTC →</span></div>${lines}</div>
-      <p class="footnote">Quelle Deribit, öffentliche Daten ohne Anmeldung, Stand ${new Date(o.time).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} Uhr, stündlich aktualisiert. Gezeigt werden Ausübungspreise zwischen der Hälfte und dem 1,8 fachen des aktuellen Kurses. Das Open Interest von Futures und die Liquidationsmarken einzelner Börsen sind nicht frei verfügbar und fehlen deshalb.</p>`;
+    return `<div class="summary oi-sum">
+        <div class="tile"><div class="k">Größte Ballung darüber</div><div class="v up">${cw ? range(cw).replace(" Tsd. $", "") : "–"}<span class="unit"> Tsd. $</span></div><div class="s">${cw ? nf0.format(cw.calls) + " BTC in Calls" : ""}</div></div>
+        <div class="tile"><div class="k">Größte Ballung darunter</div><div class="v down">${pw ? range(pw).replace(" Tsd. $", "") : "–"}<span class="unit"> Tsd. $</span></div><div class="s">${pw ? nf0.format(pw.puts) + " BTC in Puts" : ""}</div></div>
+        <div class="tile"><div class="k">Stimmung</div><div class="v">${pcr < 0.7 ? "optimistisch" : pcr > 1 ? "vorsichtig" : "ausgeglichen"}</div><div class="s">Put Call Verhältnis ${nf2.format(pcr)}</div></div></div>
+      <div class="card chart-card" style="margin-top:10px"><svg viewBox="0 0 ${W} ${H}" class="oi-svg" role="img" aria-label="Open Interest der Bitcoin Optionen nach Preis">${g}</svg>
+        <div class="legend"><span><i style="background:var(--green-dot)"></i>Calls, Wetten auf steigende Kurse (${nf0.format(sumUp)} BTC über dem Kurs)</span><span><i style="background:var(--red-dot)"></i>Puts, Wetten auf fallende Kurse (${nf0.format(sumDown)} BTC unter dem Kurs)</span></div></div>
+      <p class="footnote">So liest du das Diagramm. Von links nach rechts stehen die Bitcoin Preise in Schritten von ${nf0.format(step / 1000)} Tausend Dollar. Grüne Säulen zeigen, wie viele Bitcoin in Calls auf diesen Preis laufen, rote Säulen das Gleiche für Puts. Hohe Säulen nahe am Kurs wirken oft wie Magnete oder Bremsen, weil Händler dort ihre Positionen absichern. Der große Verfall am ${fmtDate(o.big_expiry)} betrifft ${nf0.format(o.big_expiry_oi)} BTC, sein Max Pain Preis liegt bei ${usd(o.max_pain)}. Quelle Deribit, Stand ${new Date(o.time).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} Uhr, stündlich aktualisiert.</p>`;
   }
   function renderBtc() {
     const b = S.markets && S.markets.btc;
     if (!b) { $("btcBox").innerHTML = `<p class="empty">Die Bitcoin Daten werden beim nächsten stündlichen Lauf geladen.</p>`; return; }
-    const mode = S.btcMode || "monthly";
+    const mode = S.btcMode || (S.markets.btc_oi ? "oi" : "monthly");
     const seg = `<div class="controls"><div class="segmented small" id="btcSeg" role="radiogroup" aria-label="Ansicht">
+      ${S.markets.btc_oi ? `<button type="button" data-v="oi" aria-pressed="${mode === "oi"}">Open Interest</button>` : ""}
       <button type="button" data-v="monthly" aria-pressed="${mode === "monthly"}">Monatsrenditen</button>
-      <button type="button" data-v="wma" aria-pressed="${mode === "wma"}">200 Wochen Heatmap</button>
-      ${S.markets.btc_oi ? `<button type="button" data-v="oi" aria-pressed="${mode === "oi"}">Open Interest</button>` : ""}</div></div>`;
+      <button type="button" data-v="wma" aria-pressed="${mode === "wma"}">200 Wochen Heatmap</button></div></div>`;
     let body = "";
     if (mode === "oi" && S.markets.btc_oi) {
       body = oiHtml(S.markets.btc_oi);
@@ -712,7 +719,6 @@
     }
     $("btcBox").innerHTML = seg + body;
     segmented($("btcSeg"), (v) => { S.btcMode = v; renderBtc(); });
-    segmented($("oiSeg"), (v) => { S.oiExp = v; renderBtc(); });
   }
   function renderRotation() {
     const r = S.markets && S.markets.rotation;

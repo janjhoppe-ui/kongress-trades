@@ -558,3 +558,16 @@ table.bheat td, table.bheat th { white-space: nowrap; }
 .copy-btn:active { transform: scale(.96); }
 .copy-btn.ok { background: color-mix(in srgb, var(--green-dot) 18%, transparent); color: var(--green); }
 .co-grid > div:first-child { grid-column: 1 / -1; }
+.oi-svg { display: block; width: 100%; height: auto; }
+.oi-svg text { fill: var(--label-2); font-size: 11px; }
+.oi-svg text.oi-lbl { font-size: 11.5px; font-weight: 600; }
+.oi-svg text.oi-lbl.up { fill: var(--green); }
+.oi-svg text.oi-lbl.down { fill: var(--red); }
+.oi-svg text.oi-spotlbl { fill: var(--blue); font-weight: 700; font-size: 11.5px; }
+.oi-svg text.oi-wall { fill: var(--label); font-weight: 700; font-size: 11px; }
+.tile .v .unit { font-size: .875rem; font-weight: 600; color: var(--label-2); }
+@media (max-width: 760px) {
+  .oi-sum { grid-template-columns: minmax(0, 1fr); }
+  .oi-sum .tile { padding: 10px 14px; }
+  .oi-sum .tile .v { font-size: 1.375rem; }
+}
