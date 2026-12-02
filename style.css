@@ -629,3 +629,11 @@ html, body { overscroll-behavior-x: none; }
   .wl-table th, .wl-table td { padding-left: 6px; padding-right: 6px; }
   .wl-note, .wl-dir { display: none; }
 }
+.btc-bt { width: 100%; }
+.btc-bt th[scope="row"] { text-align: left; white-space: normal; }
+.btc-bt td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bt-sub { display: block; font-size: .6875rem; font-weight: 400; color: var(--label-2); }
+.bt-none { color: var(--label-2); font-size: .8125rem; }
+.btc-bt tr.bt-sel { background: color-mix(in srgb, var(--blue) 8%, transparent); }
+.btc-bt tr.bt-base th, .btc-bt tr.bt-base td { border-top: 1px solid var(--sep, #c6c6c8); }
+@media (max-width: 560px) { .btc-bt { font-size: .8125rem; } .btc-bt th, .btc-bt td { padding-left: 5px; padding-right: 5px; } .bt-sub { white-space: normal; } }

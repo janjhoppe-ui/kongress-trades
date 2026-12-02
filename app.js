@@ -201,7 +201,7 @@
     investoren: () => getJSON("data/institutions.json").then(initInvestors),
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
-    krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json")]).then(([m, ind]) => { S.btcInd = ind; initKrypto(m); }),
+    krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json")]).then(([m, ind, bt]) => { S.btcInd = ind; S.btcBt = bt; initKrypto(m); }),
     empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; })])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
@@ -669,6 +669,29 @@
       <span class="cchg">${rows.map(([k, f]) => `<span><i>${k}</i><b class="${cls(m[f])}">${pct(m[f])}</b></span>`).join("")}</span></div>`).join("");
     renderBtc();
     renderBtcInd();
+    renderBtcBt();
+  }
+  function renderBtcBt() {
+    const d = S.btcBt;
+    if (!d || !d.windows) { $("btcBt").innerHTML = `<p class="empty">Der Test wird beim nächsten monatlichen Lauf erstellt.</p>`; return; }
+    const wkey = S.btcBtWin || "5y", w = d.windows[wkey], H = d.holds, n = Object.keys(d.indicators).length;
+    const HN = { 30: "1 Monat", 90: "3 Monate", 180: "6 Monate", 365: "1 Jahr" };
+    const kSel = S.btcBtK || 5;
+    const cell = (x) => (x ? `<td><b class="${cls(x.avg)}">${pct(x.avg)}</b><span class="bt-sub">${nf0.format(x.hit * 100)} % im Plus · ${x.episodes} ${x.episodes === 1 ? "Phase" : "Phasen"}</span></td>` : `<td class="bt-none">kein Fall</td>`);
+    const rows = w.levels.map((l) => `<tr${l.k === kSel ? ' class="bt-sel"' : ""}><th scope="row">${l.k === n ? `alle ${n}` : `mindestens ${l.k}`}<span class="bt-sub">${nf0.format(l.signal_days)} Tage, ${l.episodes.length} Phasen</span></th>${H.map((h) => cell(l.hold[h])).join("")}</tr>`).join("");
+    const base = `<tr class="bt-base"><th scope="row">Jeder Tag gekauft<span class="bt-sub">Vergleich</span></th>${H.map((h) => { const x = w.baseline[h]; return `<td><b class="${cls(x.avg)}">${pct(x.avg)}</b><span class="bt-sub">${nf0.format(x.hit * 100)} % im Plus</span></td>`; }).join("")}</tr>`;
+    const lvl = w.levels.find((l) => l.k === kSel);
+    const eps = lvl && lvl.episodes.length ? lvl.episodes.slice().reverse().map((e) => `<tr><th scope="row">${fmtDate(e.start)}<span class="bt-sub">${e.days} ${e.days === 1 ? "Tag" : "Tage"} Signal · Kurs ${nf0.format(e.price)} $</span></th>${H.map((h) => { const v = e.ret[h]; return v == null ? `<td class="bt-none">läuft noch</td>` : `<td class="${cls(v)}">${pct(v)}</td>`; }).join("")}</tr>`).join("") : `<tr><td colspan="${H.length + 1}" class="bt-none">In diesem Zeitraum gab es keinen Tag mit so vielen Signalen.</td></tr>`;
+    const l7 = w.levels.find((l) => l.k === n);
+    $("btcBt").innerHTML = `<div class="card note-card"><p>Gekauft wurde an jedem Tag, an dem mindestens die angegebene Zahl der ${n} Indikatoren auf günstig stand, jeweils zum Schlusskurs des Folgetags, gehalten für den angegebenen Zeitraum. Der Terminaufschlag fehlt, weil es für ihn keinen freien Verlauf gibt. ${l7 && !l7.signal_days ? `An keinem einzigen Tag standen alle ${n} Indikatoren gleichzeitig auf günstig. Meist fehlte das Wachstum der Stablecoins, weil in Ausverkäufen auch Geld aus Stablecoins abfließt.` : ""}</p></div>
+      <div class="controls"><div class="segmented small" id="btcBtWin" role="radiogroup" aria-label="Zeitraum"><button type="button" data-v="5y" aria-pressed="${wkey === "5y"}">Letzte 5 Jahre</button><button type="button" data-v="all" aria-pressed="${wkey === "all"}">Seit ${d.windows.all.first.slice(0, 4)}</button></div></div>
+      <div class="card table-card"><table class="bt btc-bt"><thead><tr><th>Signale</th>${H.map((h) => `<th>${HN[h]}</th>`).join("")}</tr></thead><tbody>${rows}${base}</tbody></table></div>
+      <h3 class="section-head">Die einzelnen Phasen</h3>
+      <div class="controls"><div class="segmented small" id="btcBtK" role="radiogroup" aria-label="Signalstufe">${w.levels.filter((l) => l.k < n && l.k >= 4).map((l) => `<button type="button" data-v="${l.k}" aria-pressed="${l.k === kSel}">ab ${l.k} von ${n}</button>`).join("")}</div></div>
+      <div class="card table-card"><table class="bt btc-bt"><thead><tr><th>Beginn</th>${H.map((h) => `<th>${HN[h]}</th>`).join("")}</tr></thead><tbody>${eps}</tbody></table></div>
+      <p class="footnote">Ergebnis beim Kauf am ersten Tag jeder Phase. Tage mit Signal, die höchstens 14 Tage auseinanderliegen, zählen als eine Phase. Weil aufeinanderfolgende Tage fast dasselbe Ergebnis haben, beruhen die Prozentwerte oben in Wahrheit nur auf so vielen unabhängigen Fällen, wie es Phasen gibt. Der Vergleich kauft an jedem Tag des Zeitraums. Ohne Gebühren und Steuern, Kurse von Coin Metrics.</p>`;
+    segmented($("btcBtWin"), (v) => { S.btcBtWin = v; renderBtcBt(); });
+    segmented($("btcBtK"), (v) => { S.btcBtK = +v; renderBtcBt(); });
   }
   const TONE = { good: ["add", "var(--green-dot)"], neutral: ["same", "var(--label-3, #8e8e93)"], warn: ["cut", "#ff9f0a"], bad: ["out", "var(--red-dot)"] };
   function indSpark(k, x) {

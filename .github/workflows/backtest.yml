@@ -33,6 +33,9 @@ jobs:
       - name: Sektorrotation testen
         run: python scraper/rotation_test.py
         continue-on-error: true
+      - name: Bitcoin Indikatoren Test
+        run: python scraper/btc_backtest.py
+        continue-on-error: true
       - name: Änderungen committen
         run: |
           git config user.name "github-actions[bot]"
