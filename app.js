@@ -202,7 +202,7 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper)])
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; })])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
@@ -1063,6 +1063,36 @@
   const factorList = (w) => Object.keys(FACTOR_DE).filter((k) => w[k]).map((k) => (w[k] === true || w[k] === 1 ? FACTOR_DE[k] : `${FACTOR_DE[k]} ${nf1.format(w[k])} ×`)).join(", ");
 
   const curHold = () => (!S.backtest ? null : S.holdThr === 50 && S.backtest.hold50 ? S.backtest.hold50 : S.holdThr === 45 && S.backtest.hold45 ? S.backtest.hold45 : S.backtest.hold);
+
+  function variantsHtml(v) {
+    if (!v || !v.variants) return "";
+    const base = v.variants[0];
+    const best = v.variants.find((x) => x.key === v.best_before_2025);
+    const b = best.before_2025, a0 = base.before_2025;
+    const verdict = v.any_robust
+      ? `Mindestens eine Variante hat den S&P 500 in den Jahren vor 2025, die das Modell nie gesehen hat, auch ohne ihren besten Monat geschlagen.`
+      : `Keine der vier Verbesserungen hat den S&P 500 in den Jahren vor 2025 verlässlich geschlagen.`;
+    const rows = v.variants.map((x) => `<tr${x.key === best.key ? ' class="sel"' : ""}><th scope="row"><b>${x.key}</b> ${esc(x.name)}</th>
+      <td><span class="${cls(x.before_2025.total - x.before_2025.spy_total)}">${pct(x.before_2025.total)}</span></td><td>${pct(x.before_2025.spy_total)}</td>
+      <td><span class="${cls(x.cagr - x.cagr_spy)}">${pct(x.cagr)}</span> zu ${pct(x.cagr_spy)}</td>
+      <td>${nf0.format(x.total.hit * 100)} %</td><td>${pct(x.max_drawdown)}</td></tr>`).join("");
+    const W = 640, H = 220, L = 50, R = 12, T = 12, B = 26, c = best.curve, n = c.length;
+    const cb = base.curve;
+    const vals = c.flatMap((x) => x.values).concat(cb.map((x) => x.values[0]), [1]);
+    const lo = Math.min(...vals) * 0.95, hi = Math.max(...vals) * 1.05;
+    const sx = (i) => L + (i / (n - 1)) * (W - L - R), sy = (val) => T + ((hi - val) / (hi - lo)) * (H - T - B);
+    let g = "";
+    for (let k = 0; k <= 3; k++) { const val = lo + ((hi - lo) * k) / 3, y = sy(val).toFixed(1); g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${(+y + 4).toFixed(1)}" text-anchor="end">${pct(val - 1)}</text>`; }
+    [...new Set(c.map((x) => x.day.slice(0, 4)))].forEach((y, j) => { const i = c.findIndex((x) => x.day.slice(0, 4) === y); if (i > 0 && j % 2 === 1) g += `<text x="${sx(i)}" y="${H - 6}" text-anchor="middle">${y}</text>`; });
+    const path = (arr, k) => arr.map((x, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)},${sy(x.values[k]).toFixed(1)}`).join("");
+    return `<h3 class="section-head">Vorher festgelegte Verbesserungen im Test</h3>
+      <div class="card note-card ${v.any_robust ? "" : "warn"}"><p><b>${verdict}</b> Die Regeln B bis E wurden festgelegt, bevor ein Ergebnis bekannt war, und danach nicht mehr verändert. Am besten schnitt vor 2025 die Variante ${best.key} ab, „${esc(best.name)}“, mit ${pct(b.total)} gegenüber ${pct(b.spy_total)} beim S&amp;P 500. Das aktuelle Modell kam im selben Zeitraum auf ${pct(a0.total)}.</p></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt"><thead><tr><th>Variante</th><th>vor 2025</th><th>S&amp;P 500 vor 2025</th><th>pro Jahr seit ${v.first.slice(0, 4)}</th><th>Monate vorn</th><th>größter Verlust</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="card chart-card" style="margin-top:10px"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Beste Variante gegen aktuelles Modell und S&P 500">${g}
+        <path d="${path(c, 1)}" fill="none" stroke="var(--label-2)" stroke-width="1.8" stroke-dasharray="5 4"/><path d="${path(cb, 0)}" fill="none" stroke="var(--label-3)" stroke-width="1.6"/><path d="${path(c, 0)}" fill="none" stroke="var(--blue)" stroke-width="2.4"/></svg>
+        <div class="legend"><span><i style="background:var(--blue)"></i>Variante ${best.key}</span><span><i style="background:var(--label-3)"></i>Aktuelles Modell</span><span><i style="background:var(--label-2)"></i>S&amp;P 500</span></div></div>
+      <p class="footnote">Monatlich die zehn Aktien mit den meisten Punkten, einen Monat gehalten, ohne Kosten, von ${fmtDate(v.first)} bis ${fmtDate(v.last)}. Fundamentaldaten aus den XBRL Daten der SEC, berücksichtigt erst nach ihrer Veröffentlichung, für ${nf0.format(v.with_fundamentals)} von ${nf0.format(v.observations)} Fällen verfügbar. Firmen ohne Zahlen fallen in B bis E heraus. Die SEC Daten enthalten spätere Korrekturen, und Firmen, die ihr Kürzel geändert haben oder nicht mehr gelistet sind, fehlen teilweise.</p>`;
+  }
   function holdHtml(h) {
     if (!h || !h.horizons) return "";
     const thrSeg = S.backtest && S.backtest.hold45 ? `<div class="controls"><div class="segmented small" id="holdThr" role="radiogroup" aria-label="Mindestpunktzahl"><button type="button" data-v="40" aria-pressed="${h.min_score === 40}">ab 40 Punkten</button><button type="button" data-v="45" aria-pressed="${h.min_score === 45}">ab 45 Punkten</button>${S.backtest.hold50 ? `<button type="button" data-v="50" aria-pressed="${h.min_score === 50}">ab 50 Punkten</button>` : ""}</div></div>` : "";
@@ -1218,6 +1248,7 @@
     const head = `<thead><tr><th>Signal</th><th>Fälle</th><th>Ø 1 Monat</th><th>vs. S&amp;P 1M</th><th>Treffer 1M</th><th>vs. S&amp;P 3M</th><th>Treffer 3M</th></tr></thead>`;
     requestAnimationFrame(() => { segmented($("holdSeg"), () => {}); segmented($("holdThr"), () => {}); });
     $("btBox").innerHTML = `
+      ${variantsHtml(S.variants)}
       <div id="holdBox">${holdHtml(curHold())}</div>
       ${researchHtml(b.research)}
       ${fiveYearHtml(b.fiveyear)}
