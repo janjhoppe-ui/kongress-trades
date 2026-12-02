@@ -43,6 +43,9 @@ jobs:
       - name: Kaufempfehlungen berechnen
         run: python scraper/signals.py
         continue-on-error: true
+      - name: Unternehmensinfos und deutsche Börsenplätze
+        run: python scraper/company_info.py
+        continue-on-error: true
       - name: Änderungen committen
         run: |
           git config user.name "github-actions[bot]"

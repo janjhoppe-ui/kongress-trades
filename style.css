@@ -529,3 +529,32 @@ table.bheat tr.bh-sum td.down { color: var(--red); }
 .btc-wma { display: block; width: 100%; height: auto; }
 .btc-wma text { fill: var(--label-2); font-size: 11px; }
 table.bheat td, table.bheat th { white-space: nowrap; }
+/* bitcoin open interest */
+.oi-card { padding: 10px 14px; margin-top: 6px; }
+.oi-head { display: grid; grid-template-columns: 1fr 96px 1fr; font-size: .75rem; color: var(--label-2); margin-bottom: 6px; }
+.oi-head span:nth-child(2) { text-align: center; }
+.oi-head span:last-child { text-align: right; }
+.oi-row { display: grid; grid-template-columns: 1fr 96px 1fr; align-items: center; height: 22px; }
+.oi-row.near .oi-k { color: var(--blue); font-weight: 700; }
+.oi-k { text-align: center; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.oi-put, .oi-call { position: relative; height: 16px; display: flex; align-items: center; }
+.oi-put { justify-content: flex-end; }
+.oi-put i, .oi-call i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.oi-put i { right: 0; background: var(--red-dot); }
+.oi-call i { left: 0; background: var(--green-dot); }
+.oi-put b, .oi-call b { position: relative; font-size: .6875rem; font-weight: 600; padding: 0 5px; color: var(--label); }
+.oi-spot { position: relative; height: 22px; display: flex; align-items: center; justify-content: center; }
+.oi-spot::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px dashed var(--blue); }
+.oi-spot span { position: relative; background: var(--card); padding: 0 8px; font-size: .75rem; font-weight: 700; color: var(--blue); }
+/* company info */
+.co-line { color: var(--label-2) !important; white-space: normal !important; }
+.co-card .co-src { font-size: .75rem; color: var(--label-3); margin-top: -6px; }
+.co-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 16px; margin: 6px 0 10px; }
+.co-grid .k { font-size: .75rem; color: var(--label-2); margin-bottom: 3px; }
+.co-grid .v { color: var(--label); font-size: .875rem; display: flex; flex-wrap: wrap; gap: 4px; }
+.co-grid .v.mono { font-variant-numeric: tabular-nums; letter-spacing: .02em; font-weight: 600; }
+.copy-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.copy-btn { border: 0; background: var(--fill); color: var(--blue); font-weight: 600; font-size: .875rem; padding: 8px 14px; border-radius: 99px; cursor: pointer; transition: transform .1s ease-out; }
+.copy-btn:active { transform: scale(.96); }
+.copy-btn.ok { background: color-mix(in srgb, var(--green-dot) 18%, transparent); color: var(--green); }
+.co-grid > div:first-child { grid-column: 1 / -1; }

@@ -190,6 +190,63 @@ def btc_heatmaps():
     return {"monthly": monthly, "yearly": years, "wma": pts, "first": h[0][0], "last": h[-1][0]}
 
 
+MONTHS = {m: i for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], 1)}
+
+
+def btc_open_interest(old=None):
+    """Open interest of all Bitcoin options on Deribit by strike (public API, no key)."""
+    r = s.get("https://www.deribit.com/api/v2/public/get_book_summary_by_currency",
+              params={"currency": "BTC", "kind": "option"}, timeout=60)
+    r.raise_for_status()
+    rows = r.json()["result"]
+    spot = None
+    data = []
+    for x in rows:
+        try:
+            _, exp, strike, kind = x["instrument_name"].split("-")
+            d = dt.date(2000 + int(exp[-2:]), MONTHS[exp[-5:-2]], int(exp[:-5]))
+        except (ValueError, KeyError):
+            continue
+        spot = spot or x.get("estimated_delivery_price")
+        data.append({"exp": d.isoformat(), "strike": float(strike), "kind": kind, "oi": float(x.get("open_interest") or 0)})
+    if not data or not spot:
+        return old
+
+    def by_strike(items):
+        agg = {}
+        for x in items:
+            a = agg.setdefault(x["strike"], [0.0, 0.0])
+            a[0 if x["kind"] == "C" else 1] += x["oi"]
+        return [[k, round(v[0], 1), round(v[1], 1)] for k, v in sorted(agg.items()) if v[0] + v[1] > 0]
+
+    def max_pain(items):
+        strikes = sorted({x["strike"] for x in items})
+        best, low = None, None
+        for k in strikes:
+            pay = sum(x["oi"] * max(0.0, k - x["strike"]) for x in items if x["kind"] == "C") + \
+                  sum(x["oi"] * max(0.0, x["strike"] - k) for x in items if x["kind"] == "P")
+            if low is None or pay < low:
+                best, low = k, pay
+        return best
+
+    today = dt.date.today().isoformat()
+    exps = {}
+    for x in data:
+        exps[x["exp"]] = exps.get(x["exp"], 0) + x["oi"]
+    soon = [e for e in exps if today <= e <= (dt.date.today() + dt.timedelta(days=45)).isoformat()]
+    big = max(soon, key=lambda e: exps[e]) if soon else min(exps)
+    calls = sum(x["oi"] for x in data if x["kind"] == "C")
+    puts = sum(x["oi"] for x in data if x["kind"] == "P")
+    hist = [h for h in ((old or {}).get("history") or []) if h["day"] != today][-89:]
+    hist.append({"day": today, "calls": round(calls), "puts": round(puts), "spot": round(spot)})
+    return {"time": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"), "spot": round(spot, 2),
+            "calls": round(calls), "puts": round(puts),
+            "all": by_strike(data),
+            "big_expiry": big, "big_expiry_oi": round(exps[big]), "big": by_strike([x for x in data if x["exp"] == big]),
+            "max_pain": max_pain([x for x in data if x["exp"] == big]),
+            "expiries": [[e, round(v)] for e, v in sorted(exps.items())], "history": hist}
+
+
 def main():
     old = json.loads((DATA / "markets.json").read_text()) if (DATA / "markets.json").exists() else {"markets": []}
     old_by = {m["symbol"]: m for m in old.get("markets", [])}
@@ -239,10 +296,15 @@ def main():
         print(f"bitcoin heatmap failed: {e!r}", file=sys.stderr)
         btc = None
     btc = btc or old.get("btc")
+    try:
+        oi = btc_open_interest(old.get("btc_oi"))
+    except Exception as e:  # noqa: BLE001
+        print(f"bitcoin open interest failed: {e!r}", file=sys.stderr)
+        oi = old.get("btc_oi")
     fx = chart("EURUSD=X", "5d", "1d")
     eurusd = fx["meta"].get("regularMarketPrice") if fx else old.get("eurusd")
     (DATA / "markets.json").write_text(json.dumps(
-        {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "eurusd": eurusd, "markets": out, "rotation": rotation, "btc": btc},
+        {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "eurusd": eurusd, "markets": out, "rotation": rotation, "btc": btc, "btc_oi": oi},
         separators=(",", ":")))
     print(f"markets: {len(out)}", file=sys.stderr)
 

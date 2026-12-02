@@ -202,7 +202,7 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json")])
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; })])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
@@ -614,15 +614,54 @@
   const QCLS = { "Führend": "add", "Schwächer werdend": "cut", "Nachlaufend": "out", "Sich erholend": "new" };
   const QCOL = { "Führend": "var(--green-dot)", "Schwächer werdend": "#ff9f0a", "Nachlaufend": "var(--red-dot)", "Sich erholend": "var(--blue)" };
 
+
+  function oiHtml(o) {
+    const useBig = S.oiExp === "big";
+    const rows = (useBig ? o.big : o.all).filter((r) => r[0] >= o.spot * 0.5 && r[0] <= o.spot * 1.8);
+    const maxOi = Math.max(1, ...rows.map((r) => Math.max(r[1], r[2])));
+    const shown = rows.filter((r) => r[1] + r[2] >= maxOi * 0.02).sort((a, b) => b[0] - a[0]);
+    const above = rows.filter((r) => r[0] > o.spot), below = rows.filter((r) => r[0] < o.spot);
+    const callWall = above.sort((a, b) => b[1] - a[1])[0], putWall = below.sort((a, b) => b[2] - a[2])[0];
+    const usd = (k) => nf0.format(k) + " $";
+    const btc = (v) => nf0.format(v) + " BTC";
+    const sumCallsAbove = above.reduce((s, r) => s + r[1], 0), sumPutsBelow = below.reduce((s, r) => s + r[2], 0);
+    let spotDone = false;
+    const lines = shown.map((r) => {
+      let pre = "";
+      if (!spotDone && r[0] < o.spot) { spotDone = true; pre = `<div class="oi-spot"><span>Aktueller Kurs ${usd(Math.round(o.spot))}</span></div>`; }
+      const a = (v) => Math.round(25 + (v / maxOi) * 75);
+      return pre + `<div class="oi-row${Math.abs(r[0] - o.spot) / o.spot < 0.03 ? " near" : ""}">
+        <span class="oi-put"><i style="width:${(r[2] / maxOi) * 100}%;opacity:${a(r[2]) / 100}"></i><b>${r[2] >= maxOi * 0.05 ? nf0.format(r[2]) : ""}</b></span>
+        <span class="oi-k">${usd(r[0])}</span>
+        <span class="oi-call"><i style="width:${(r[1] / maxOi) * 100}%;opacity:${a(r[1]) / 100}"></i><b>${r[1] >= maxOi * 0.05 ? nf0.format(r[1]) : ""}</b></span></div>`;
+    }).join("") + (spotDone ? "" : `<div class="oi-spot"><span>Aktueller Kurs ${usd(Math.round(o.spot))}</span></div>`);
+    const pcr = o.puts / o.calls;
+    const h = o.history || [];
+    const trend = h.length >= 8 ? h[h.length - 1].calls + h[h.length - 1].puts - (h[h.length - 8].calls + h[h.length - 8].puts) : null;
+    return `<div class="card note-card"><p>Das Diagramm zeigt, wie viele Bitcoin Optionen bei Deribit, der größten Optionsbörse für Bitcoin, auf welchen Preis laufen. Rechts in Grün stehen Calls, also Wetten auf steigende Kurse, links in Rot Puts, also Wetten auf fallende Kurse. Über dem aktuellen Kurs liegt die größte Ansammlung von Calls bei ${callWall ? usd(callWall[0]) + " (" + btc(callWall[1]) + ")" : "–"}, darunter die größte Ansammlung von Puts bei ${putWall ? usd(putWall[0]) + " (" + btc(putWall[2]) + ")" : "–"}. Solche Marken wirken oft wie Magnete oder Bremsen, weil Händler dort ihre Positionen absichern.</p></div>
+      <div class="summary">
+        <div class="tile"><div class="k">Über dem Kurs</div><div class="v">${btc(sumCallsAbove)}</div><div class="s">Calls, größte Marke ${callWall ? usd(callWall[0]) : "–"}</div></div>
+        <div class="tile"><div class="k">Unter dem Kurs</div><div class="v">${btc(sumPutsBelow)}</div><div class="s">Puts, größte Marke ${putWall ? usd(putWall[0]) : "–"}</div></div>
+        <div class="tile"><div class="k">Put Call Verhältnis</div><div class="v">${nf2.format(pcr)}</div><div class="s">${pcr < 0.7 ? "deutlich mehr Calls, eher optimistisch" : pcr > 1 ? "mehr Puts, eher vorsichtig" : "ausgeglichen"}${trend != null ? ` · ${trend >= 0 ? "+" : "−"}${nf0.format(Math.abs(trend))} BTC in 7 Tagen` : ""}</div></div></div>
+      <div class="controls"><div class="segmented small" id="oiSeg" role="radiogroup" aria-label="Verfallstermin">
+        <button type="button" data-v="all" aria-pressed="${!useBig}">Alle Verfallstermine</button>
+        <button type="button" data-v="big" aria-pressed="${useBig}">Großer Verfall ${fmtDate(o.big_expiry)}</button></div></div>
+      ${useBig ? `<p class="footnote" style="margin-top:0">Am ${fmtDate(o.big_expiry)} verfallen Optionen auf ${btc(o.big_expiry_oi)}. Der Max Pain Preis, bei dem die Käufer dieser Optionen insgesamt am meisten verlieren würden, liegt bei ${usd(o.max_pain)}.</p>` : ""}
+      <div class="card oi-card"><div class="oi-head"><span>← Puts in BTC</span><span>Ausübungspreis</span><span>Calls in BTC →</span></div>${lines}</div>
+      <p class="footnote">Quelle Deribit, öffentliche Daten ohne Anmeldung, Stand ${new Date(o.time).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} Uhr, stündlich aktualisiert. Gezeigt werden Ausübungspreise zwischen der Hälfte und dem 1,8 fachen des aktuellen Kurses. Das Open Interest von Futures und die Liquidationsmarken einzelner Börsen sind nicht frei verfügbar und fehlen deshalb.</p>`;
+  }
   function renderBtc() {
     const b = S.markets && S.markets.btc;
     if (!b) { $("btcBox").innerHTML = `<p class="empty">Die Bitcoin Daten werden beim nächsten stündlichen Lauf geladen.</p>`; return; }
     const mode = S.btcMode || "monthly";
     const seg = `<div class="controls"><div class="segmented small" id="btcSeg" role="radiogroup" aria-label="Ansicht">
       <button type="button" data-v="monthly" aria-pressed="${mode === "monthly"}">Monatsrenditen</button>
-      <button type="button" data-v="wma" aria-pressed="${mode === "wma"}">200 Wochen Heatmap</button></div></div>`;
+      <button type="button" data-v="wma" aria-pressed="${mode === "wma"}">200 Wochen Heatmap</button>
+      ${S.markets.btc_oi ? `<button type="button" data-v="oi" aria-pressed="${mode === "oi"}">Open Interest</button>` : ""}</div></div>`;
     let body = "";
-    if (mode === "monthly") {
+    if (mode === "oi" && S.markets.btc_oi) {
+      body = oiHtml(S.markets.btc_oi);
+    } else if (mode === "monthly") {
       const M = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
       const MF = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
       const years = Object.keys(b.monthly).sort().reverse();
@@ -673,6 +712,7 @@
     }
     $("btcBox").innerHTML = seg + body;
     segmented($("btcSeg"), (v) => { S.btcMode = v; renderBtc(); });
+    segmented($("oiSeg"), (v) => { S.oiExp = v; renderBtc(); });
   }
   function renderRotation() {
     const r = S.markets && S.markets.rotation;
@@ -905,6 +945,37 @@
     const col = s[s.length - 1] >= s[0] ? "var(--green-dot)" : "var(--red-dot)";
     return `<svg class="sig-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
   }
+  const companyLine = (tk) => {
+    const c = (S.company || {})[tk];
+    if (!c) return "";
+    const d = c.description && (c.description.short || c.description.text);
+    const v = (c.listings || []).slice(0, 3).map((x) => x.venue).join(", ");
+    return `<span class="meta co-line">${d ? esc(d.length > 90 ? d.slice(0, 88) + "…" : d) : ""}${d && v ? " · " : ""}${v ? "🇩🇪 " + esc(v) + ((c.listings || []).length > 3 ? " u. a." : "") : ""}</span>`;
+  };
+  function companyCard(tk, name) {
+    const c = (S.company || {})[tk] || {};
+    const d = c.description;
+    const lst = c.listings || [];
+    const copyBtn = (label, val) => `<button type="button" class="copy-btn" data-copy="${esc(val)}">${label}</button>`;
+    return `<h3 class="section-head">Über das Unternehmen</h3><div class="card prose co-card">
+      ${d && d.text ? `<p>${esc(d.text)}</p><p class="co-src">${esc(d.source || "")}</p>` : `<p>Keine Beschreibung gefunden.</p>`}
+      <div class="co-grid">
+        <div><div class="k">Handelbar in Deutschland</div><div class="v">${lst.length ? lst.map((x) => `<span class="chip-s">${esc(x.venue)}${x.ticker ? ` <b>${esc(x.ticker)}</b>` : ""}</span>`).join(" ") : "an keiner deutschen Börse gefunden, nur in den USA"}</div></div>
+        ${c.isin ? `<div><div class="k">ISIN</div><div class="v mono">${esc(c.isin)}</div></div>` : ""}
+        ${c.de_ticker ? `<div><div class="k">Kürzel in Deutschland</div><div class="v mono">${esc(c.de_ticker)}</div></div>` : ""}
+        <div><div class="k">Kürzel in den USA</div><div class="v mono">${esc(tk)}</div></div>
+      </div>
+      <div class="copy-row">${copyBtn("Namen kopieren", name)}${c.isin ? copyBtn("ISIN kopieren", c.isin) : ""}${copyBtn("Kürzel kopieren", c.de_ticker || tk)}</div></div>`;
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-copy]");
+    if (!b) return;
+    e.stopPropagation();
+    const text = b.dataset.copy, old = b.textContent;
+    const done = () => { b.textContent = "Kopiert"; b.classList.add("ok"); setTimeout(() => { b.textContent = old; b.classList.remove("ok"); }, 1400); };
+    const fallback = () => { const t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); done(); } catch (_) { b.textContent = text; } t.remove(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  }, true);
   function sigRow(p, i) {
     const comps = COMP.filter(([k]) => p.components[k]).map(([k, n]) => `${n} ${p.components[k] > 0 ? "+" : "−"}${nf0.format(Math.abs(p.components[k]))}`).join(" · ");
     const w = Math.max(4, Math.min(100, (Math.abs(p.score) / 60) * 100));
@@ -913,6 +984,7 @@
       <span class="avatar co" aria-hidden="true">${esc(p.ticker.slice(0, 4))}</span>
       <span class="stack"><span class="name">${esc(p.name)} <span class="pill ${RATING_CLS[p.rating] || "same"}">${esc(p.rating)}</span>${p.short && p.short.dtc >= 8 ? ' <span class="pill cut">Short</span>' : ""}${p.contra ? ' <span class="pill contra">Gegen den Markt</span>' : ""}</span>
         <span class="meta">${esc(comps)}</span>
+        ${companyLine(p.ticker)}
         <span class="meta sig-reason">${esc(p.reasons[0] || "")}</span></span>
       <span class="ret"><span class="pct">${nf0.format(p.score)} <small>Pkt.</small></span><span class="sig-bar"><i class="${p.score < 0 ? "neg" : ""}" style="width:${w}%"></i></span>${sigSpark(p)}</span>
       ${chevron}</button></li>`;
@@ -1157,6 +1229,7 @@
         <div class="metric"><div class="k">Seit dem Signal</div><div class="v ${cls(p.since_signal)}">${pct(p.since_signal)}</div><div class="s">${p.first_signal ? "bekannt seit " + fmtDate(p.first_signal) : "–"}</div></div></div>
         ${p.short ? `<div class="card note-card ${p.short.dtc >= 8 ? "warn" : ""}"><p><b>Leerverkäufe laut FINRA:</b> ${nf0.format(p.short.short)} Aktien sind leerverkauft. Bei durchschnittlichem Handelsvolumen bräuchte es ${nf1.format(p.short.dtc)} Tage, um alle Positionen einzudecken${p.short.change ? `, zur Vorperiode ${pct(p.short.change)}` : ""}. ${p.short.dtc >= 8 ? "Das ist viel und zeigt, dass Profis auf fallende Kurse setzen." : "Das ist unauffällig."}</p></div>` : ""}
         ${p.contra ? `<div class="card note-card contra-note"><p><b>Insider kaufen gegen den Markt.</b> Der Sektor ${esc(p.sector_etf || p.sector || "")} lief im letzten Monat ${pct(Math.abs(p.sector_rel1m), false)} schlechter als der S&amp;P 500, trotzdem haben Insider dieser Firma gekauft.</p></div>` : ""}
+        ${companyCard(tk, p.name)}
         <h3 class="section-head">Punkte nach Quelle</h3><div class="card comps">${bars}</div>
         ${p.tech ? `<h3 class="section-head">Technische Analyse</h3><div class="tech-grid">
           <div class="metric"><div class="k">200 Tage Linie</div><div class="v sm"><span class="pill ${FLAG[p.tech.flags.sma200 || "neutral"][1]}">${FLAG[p.tech.flags.sma200 || "neutral"][0]}</span></div><div class="s">${pct(p.dist_200)} Abstand</div></div>
