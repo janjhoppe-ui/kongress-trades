@@ -199,7 +199,7 @@
   const loaders = {
     kongress: () => Promise.all([getJSON("data/trades.json"), getJSON("data/performance.json")]).then(([d, perf]) => initKongress(d, perf)),
     investoren: () => getJSON("data/institutions.json").then(initInvestors),
-    news: () => Promise.all([getJSON("data/news.json"), getJSON("data/recap.json")]).then(([n, r]) => initNews(n, r)),
+    news: () => Promise.all([getJSON("data/news.json"), getJSON("data/recap.json"), getJSON("data/calendar.json")]).then(([n, r, c]) => { renderCalendar(c); initNews(n, r); }),
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
     krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json")]).then(([m, ind, bt]) => { S.btcInd = ind; S.btcBt = bt; initKrypto(m); }),
@@ -1521,6 +1521,31 @@
     $("feedCat").innerHTML = `<option value="">Alle Meldungen</option>` + cats.map((c) => `<option value="${esc(c)}"${S.feedCat === c ? " selected" : ""}>${esc(c)}</option>`).join("");
     S.feedShown = 40; renderFeed();
     renderReact();
+  }
+  const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+  function renderCalendar(c) {
+    const box = $("calBox");
+    if (!c || !c.days || !c.days.length) { box.innerHTML = `<p class="empty">Der Kalender entsteht beim nächsten täglichen Lauf.</p>`; return; }
+    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Berlin" });
+    const dayLabel = (ds) => { const d = new Date(ds + "T12:00:00"); return `${WD[d.getDay()]}, ${d.getDate()}. ${d.toLocaleDateString("de-DE", { month: "long" })}`; };
+    const num = (v) => String(v).replace(/(-?\d[\d,]*(?:\.\d+)?)\s*([KMBT%]?)/g, (_, n, u) => n.replace(/,/g, "\u2009").replace(".", ",") + ({ K: " Tsd.", M: " Mio.", B: " Mrd.", T: " Bio.", "%": " %" }[u] || ""));
+    const val = (lbl, v) => v ? `${lbl} <b>${esc(num(v))}</b>` : "";
+    const day = (x) => {
+      const ev = x.events.map((e) => {
+        const nums = [val("Ist", e.actual), val("Prognose", e.consensus), val("zuvor", e.previous)].filter(Boolean).join(" · ");
+        return `<li class="cal-row${e.level > 1 ? " cal-top" : ""}"><span class="cal-time">${e.time ? esc(e.time) : "–"}</span><div class="cal-main"><div class="cal-name"><span class="pill same">${esc(e.country)}</span> ${esc(e.name)}</div>${e.why ? `<div class="sub">${esc(e.why)}</div>` : ""}${nums ? `<div class="sub cal-nums">${nums}</div>` : ""}</div></li>`;
+      }).join("");
+      const er = x.earnings.map((r) => `<li class="cal-row"><span class="cal-time cal-when">${r.when === "vor Börsenbeginn" ? "vorbörslich" : r.when === "nach Börsenschluss" ? "nachbörslich" : "Zeit offen"}</span><div class="cal-main"><div class="cal-name"><span class="tk">${esc(r.ticker)}</span> ${esc(r.name)}</div><div class="sub cal-nums">Börsenwert ${money(r.cap)}${r.eps_forecast ? ` · Gewinn je Aktie erwartet <b>${esc(num(r.eps_forecast))}</b>` : ""}${r.eps_last_year ? `, Vorjahr ${esc(num(r.eps_last_year))}` : ""}</div></div></li>`).join("");
+      if (!ev && !er) return "";
+      return `<article class="card cal-day${x.date === today ? " cal-today" : ""}"><h3 class="cal-date">${dayLabel(x.date)}${x.date === today ? ` <span class="pill add">heute</span>` : ""}</h3>
+        ${ev ? `<ol class="cal-list">${ev}</ol>` : ""}${er ? `<h4 class="cal-sub">Quartalszahlen</h4><ol class="cal-list">${er}</ol>` : ""}</article>`;
+    };
+    const past = c.days.filter((x) => x.date < today), next = c.days.filter((x) => x.date >= today);
+    const nextHtml = next.map(day).join("");
+    const pastHtml = past.map(day).join("");
+    box.innerHTML = (nextHtml || `<p class="empty">Für den Rest der Woche stehen keine wichtigen Termine an.</p>`)
+      + (pastHtml ? `<details class="card recap-hist"><summary>Bereits vorbei in dieser Woche</summary>${pastHtml}</details>` : "")
+      + `<p class="footnote">Uhrzeiten in deutscher Zeit. Fett markiert sind Termine, die erfahrungsgemäß den ganzen Markt bewegen. Quartalszahlen sind auf Unternehmen ab 20 Mrd. $ Börsenwert und Werte von den Listen dieser Seite beschränkt. Die Prognose ist der Mittelwert der Schätzungen von Volkswirten und Analysten. Quelle Nasdaq.</p>`;
   }
   function themeCard(t) {
     const W = t.windows.map((w) => w[0]);

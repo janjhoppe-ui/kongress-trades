@@ -55,6 +55,9 @@ jobs:
       - name: Nachrichten und Themen
         run: python scraper/news.py
         continue-on-error: true
+      - name: Termine der Woche
+        run: python scraper/calendar_week.py
+        continue-on-error: true
       - name: Tagesrückblick
         run: python scraper/recap.py
         continue-on-error: true
