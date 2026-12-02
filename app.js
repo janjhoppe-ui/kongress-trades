@@ -201,7 +201,7 @@
     investoren: () => getJSON("data/institutions.json").then(initInvestors),
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
-    krypto: () => (S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json")).then(initKrypto),
+    krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json")]).then(([m, ind]) => { S.btcInd = ind; initKrypto(m); }),
     empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; })])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
@@ -668,6 +668,39 @@
       <span class="mprice">${fmtPrice(m, m.price)}</span>${spark(m)}
       <span class="cchg">${rows.map(([k, f]) => `<span><i>${k}</i><b class="${cls(m[f])}">${pct(m[f])}</b></span>`).join("")}</span></div>`).join("");
     renderBtc();
+    renderBtcInd();
+  }
+  const TONE = { good: ["add", "var(--green-dot)"], neutral: ["same", "var(--label-3, #8e8e93)"], warn: ["cut", "#ff9f0a"], bad: ["out", "var(--red-dot)"] };
+  function indSpark(k, x) {
+    const h = x.history || [];
+    if (h.length < 2) return `<div class="ind-nohist">Verlauf wird ab heute gesammelt</div>`;
+    const W = 300, H = 64, vals = h.map((p) => p[1]).concat((x.lines || []).filter((l) => l >= Math.min(...h.map((p) => p[1])) && l <= Math.max(...h.map((p) => p[1]))));
+    const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || 1;
+    const sy = (v) => (H - 4 - ((v - lo) / span) * (H - 8)).toFixed(1);
+    const pts = h.map((p, i) => `${((i / (h.length - 1)) * W).toFixed(1)},${sy(p[1])}`).join(" ");
+    const lines = (x.lines || []).filter((l) => l > lo && l < hi).map((l) => `<line x1="0" x2="${W}" y1="${sy(l)}" y2="${sy(l)}" stroke="var(--sep, #c6c6c8)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`).join("");
+    return `<svg class="ind-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${lines}<polyline points="${pts}" fill="none" stroke="${TONE[x.tone][1]}" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+      <div class="ind-range"><span>${fmtDate(h[0][0])}</span><span>${fmtDate(h[h.length - 1][0])}</span></div>`;
+  }
+  function renderBtcInd() {
+    const d = S.btcInd;
+    if (!d || !d.indicators) { $("btcInd").innerHTML = `<p class="empty">Die Indikatoren werden beim nächsten täglichen Lauf geladen.</p>`; return; }
+    const c = d.count, n = Object.keys(d.indicators).length;
+    const verdict = c.bad + c.warn > c.good ? "Mehrere Werte zeigen eine erhitzte Phase." : c.good > c.bad + c.warn + 1 ? "Mehrere Werte zeigen eine kühle Phase, wie sie bisher eher an Tiefs auftrat." : "Die Werte zeigen ein gemischtes Bild ohne klare Überhitzung oder Ausverkaufsstimmung.";
+    const tiles = Object.entries(d.indicators).map(([k, x]) => `<div class="card ind-card">
+      <div class="ind-head"><span class="ind-name">${esc(x.name)}</span><span class="pill ${TONE[x.tone][0]}">${esc(x.label)}</span></div>
+      <div class="ind-val">${esc(x.display)}</div>
+      ${k === "stable" ? `<div class="ind-sub">30 Tage <b class="${cls(x.change_30d)}">${pct(x.change_30d)}</b> · 90 Tage <b class="${cls(x.change_90d)}">${pct(x.change_90d)}</b></div>` : ""}
+      ${k === "hash" && x.hashrate_eh ? `<div class="ind-sub">Hashrate ${nf0.format(x.hashrate_eh)} EH/s</div>` : ""}
+      ${k === "mvrv_z" && x.mvrv ? `<div class="ind-sub">MVRV ${nf2.format(x.mvrv)}</div>` : ""}
+      ${indSpark(k, x)}
+      <p class="ind-text">${esc(x.text)}${x.stale ? " Heute nicht abrufbar, angezeigt wird der letzte Stand." : ""}</p></div>`).join("");
+    $("btcInd").innerHTML = `<div class="summary">
+        <div class="tile"><div class="k">Kühl oder günstig</div><div class="v up">${c.good}</div><div class="s">von ${n} Indikatoren</div></div>
+        <div class="tile"><div class="k">Neutral</div><div class="v">${c.neutral}</div><div class="s">von ${n} Indikatoren</div></div>
+        <div class="tile"><div class="k">Erhöht oder überhitzt</div><div class="v down">${c.warn + c.bad}</div><div class="s">von ${n} Indikatoren</div></div></div>
+      <div class="card prose" style="margin-top:10px"><p>${verdict} Bitcoin hat erst vier volle Zyklen hinter sich, die Schwellen beruhen deshalb auf wenigen Fällen und zeigen eher extreme Phasen als genaue Zeitpunkte. Gestrichelte Linien im Verlauf markieren die Schwellen.</p></div>
+      <div class="ind-grid">${tiles}</div>`;
   }
   const QCLS = { "Führend": "add", "Schwächer werdend": "cut", "Nachlaufend": "out", "Sich erholend": "new" };
   const QCOL = { "Führend": "var(--green-dot)", "Schwächer werdend": "#ff9f0a", "Nachlaufend": "var(--red-dot)", "Sich erholend": "var(--blue)" };
