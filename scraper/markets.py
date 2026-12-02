@@ -187,7 +187,7 @@ def btc_heatmaps():
         pts.append([wk[i][0], round(wk[i][1], 2), round(wma, 2)])
     for i, p in enumerate(pts):
         p.append(round(p[2] / pts[i - 4][2] - 1, 4) if i >= 4 else None)
-    return {"monthly": monthly, "yearly": years, "wma": pts, "first": h[0][0], "last": h[-1][0]}
+    return {"monthly": monthly, "yearly": years, "wma": pts, "weekly": [[d, round(c, 2)] for d, c in wk], "first": h[0][0], "last": h[-1][0]}
 
 
 MONTHS = {m: i for i, m in enumerate(["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"], 1)}

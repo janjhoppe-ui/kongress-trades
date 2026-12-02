@@ -617,3 +617,15 @@ html, body { overscroll-behavior-x: none; }
 .ind-nohist { font-size: .75rem; color: var(--label-2); margin-top: 10px; padding: 20px 0; text-align: center; background: var(--fill); border-radius: 8px; }
 .ind-text { font-size: .8125rem; color: var(--label-2); margin: 10px 0 0; }
 @media (max-width: 620px) { .ind-grid { grid-template-columns: 1fr; } }
+#btcSeg { display: flex; width: 100%; }
+#btcSeg button { flex: 1 1 auto; padding: 5px 6px; }
+.wl-table { width: 100%; }
+.wl-table th[scope="row"] { text-align: left; white-space: normal; }
+.wl-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.wl-note { display: block; font-weight: 400; font-size: .75rem; color: var(--label-2); margin-left: 16px; }
+.wl-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .wl-table { font-size: .8125rem; }
+  .wl-table th, .wl-table td { padding-left: 6px; padding-right: 6px; }
+  .wl-note, .wl-dir { display: none; }
+}

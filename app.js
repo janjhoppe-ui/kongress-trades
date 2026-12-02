@@ -748,17 +748,90 @@
         <div class="legend"><span><i style="background:var(--green-dot)"></i>Calls, Wetten auf steigende Kurse (${nf0.format(sumUp)} BTC über dem Kurs)</span><span><i style="background:var(--red-dot)"></i>Puts, Wetten auf fallende Kurse (${nf0.format(sumDown)} BTC unter dem Kurs)</span></div></div>
       <p class="footnote">So liest du das Diagramm. Von links nach rechts stehen die Bitcoin Preise in Schritten von ${nf0.format(step / 1000)} Tausend Dollar. Grüne Säulen zeigen, wie viele Bitcoin in Calls auf diesen Preis laufen, rote Säulen das Gleiche für Puts. Hohe Säulen nahe am Kurs wirken oft wie Magnete oder Bremsen, weil Händler dort ihre Positionen absichern. Der große Verfall am ${fmtDate(o.big_expiry)} betrifft ${nf0.format(o.big_expiry_oi)} BTC, sein Max Pain Preis liegt bei ${usd(o.max_pain)}. Quelle Deribit, Stand ${new Date(o.time).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} Uhr, täglich aktualisiert.</p>`;
   }
+  const WL = [
+    { key: "s20", name: "20 Wochen", n: 20, ema: false, col: "#0a84ff", note: "Teil des Bull Market Support Band" },
+    { key: "e21", name: "21 Wochen EMA", n: 21, ema: true, col: "#64d2ff", note: "exponentiell, zweiter Teil des Support Band" },
+    { key: "s50", name: "50 Wochen", n: 50, ema: false, col: "#30d158", note: "rund ein Jahr" },
+    { key: "s100", name: "100 Wochen", n: 100, ema: false, col: "#ff9f0a", note: "rund zwei Jahre" },
+    { key: "s200", name: "200 Wochen", n: 200, ema: false, col: "#ff453a", note: "rund vier Jahre, ein voller Zyklus" },
+  ];
+  function wlLines(wk) {
+    const c = wk.map((p) => p[1]), out = {};
+    for (const l of WL) {
+      const a = new Array(c.length).fill(null);
+      if (l.ema) {
+        const k = 2 / (l.n + 1); let e = null;
+        c.forEach((v, i) => { e = i < l.n - 1 ? null : e == null ? c.slice(0, l.n).reduce((s, x) => s + x, 0) / l.n : v * k + e * (1 - k); a[i] = e; });
+      } else {
+        let s = 0;
+        c.forEach((v, i) => { s += v; if (i >= l.n) s -= c[i - l.n]; if (i >= l.n - 1) a[i] = s / l.n; });
+      }
+      out[l.key] = a;
+    }
+    return out;
+  }
+  function wlHtml(wk) {
+    const lines = wlLines(wk), last = wk.length - 1, px = wk[last][1];
+    const range = S.wlRange || "4J";
+    const years = { "1J": 1, "2J": 2, "4J": 4, "Alles": 99 }[range];
+    const cut = new Date(new Date(wk[last][0]) - years * 365.25 * 864e5).toISOString().slice(0, 10);
+    const idx = wk.map((p, i) => i).filter((i) => wk[i][0] >= cut);
+    const W = Math.max(320, Math.min(900, ($("btcBox").clientWidth || 640) - 16)), H = W < 560 ? Math.round(W * 0.85) : 380, L = 56, R = 12, T = 12, B = 26;
+    const lp = (v) => Math.log10(v);
+    const vals = idx.flatMap((i) => [wk[i][1], ...WL.map((l) => lines[l.key][i]).filter((v) => v != null)]);
+    const lo = lp(Math.min(...vals)) - 0.03, hi = lp(Math.max(...vals)) + 0.03;
+    const t0 = +new Date(wk[idx[0]][0]), t1 = +new Date(wk[last][0]);
+    const sx = (d) => L + ((+new Date(d) - t0) / (t1 - t0 || 1)) * (W - L - R), sy = (v) => T + ((hi - lp(v)) / (hi - lo)) * (H - T - B);
+    let g = "";
+    // grid: powers of ten and their 2x and 5x steps when the range is small
+    const steps = hi - lo < 1.2 ? [1, 2, 5] : [1];
+    for (let e = Math.floor(lo); e <= Math.ceil(hi); e++) for (const m of steps) {
+      const v = m * 10 ** e; if (lp(v) < lo || lp(v) > hi) continue;
+      const y = sy(v).toFixed(1);
+      g += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 6}" y="${(+y + 4).toFixed(1)}" text-anchor="end">${v >= 1000 ? nf0.format(v / 1000) + " Tsd." : nf0.format(v)}</text>`;
+    }
+    const y0 = +wk[idx[0]][0].slice(0, 4), y1 = +wk[last][0].slice(0, 4), every = y1 - y0 > 6 ? 2 : 1;
+    if (years <= 1) { for (let i = 0; i < idx.length; i += Math.ceil(idx.length / 5)) { const d = wk[idx[i]][0]; g += `<text x="${sx(d).toFixed(1)}" y="${H - 6}" text-anchor="middle">${new Date(d).toLocaleDateString("de-DE", { month: "short", year: "2-digit" })}</text>`; } }
+    else for (let y = y0 + 1; y <= y1; y += every) g += `<text x="${sx(y + "-01-01").toFixed(1)}" y="${H - 6}" text-anchor="middle">${y}</text>`;
+    const path = (get) => { let d = "", pen = false; for (const i of idx) { const v = get(i); if (v == null) { pen = false; continue; } d += `${pen ? "L" : "M"}${sx(wk[i][0]).toFixed(1)},${sy(v).toFixed(1)}`; pen = true; } return d; };
+    // bull market support band between 20W SMA and 21W EMA
+    const band = idx.filter((i) => lines.s20[i] != null && lines.e21[i] != null);
+    if (band.length > 1) g += `<path d="${band.map((i, k) => `${k ? "L" : "M"}${sx(wk[i][0]).toFixed(1)},${sy(lines.s20[i]).toFixed(1)}`).join("")}${band.slice().reverse().map((i) => `L${sx(wk[i][0]).toFixed(1)},${sy(lines.e21[i]).toFixed(1)}`).join("")}Z" fill="#0a84ff" opacity=".18"/>`;
+    for (const l of WL.slice().reverse()) g += `<path d="${path((i) => lines[l.key][i])}" fill="none" stroke="${l.col}" stroke-width="${l.key === "s200" ? 2.2 : 1.6}"/>`;
+    g += `<path d="${path((i) => wk[i][1])}" fill="none" stroke="var(--label)" stroke-width="1.6"/>`;
+    g += `<circle cx="${sx(wk[last][0]).toFixed(1)}" cy="${sy(px).toFixed(1)}" r="3.5" fill="var(--label)"/>`;
+    const rows = WL.map((l) => {
+      const v = lines[l.key][last], v4 = lines[l.key][last - 4];
+      if (v == null) return "";
+      const dist = px / v - 1, slope = v4 ? v / v4 - 1 : null;
+      return `<tr><th scope="row"><i class="wl-dot" style="background:${l.col}"></i>${l.name}<span class="wl-note">${l.note}</span></th><td>${nf0.format(conv(v, "USD"))} ${sym()}</td><td class="${cls(dist)}">${pct(dist)}</td><td class="${cls(slope)}"><span class="wl-dir">${slope == null ? "" : slope > 0.002 ? "steigend " : slope < -0.002 ? "fallend " : "flach "}</span>${slope == null ? "–" : pct(slope)}</td></tr>`;
+    }).join("");
+    const above = WL.filter((l) => lines[l.key][last] != null && px > lines[l.key][last]);
+    const below = WL.filter((l) => lines[l.key][last] != null && px <= lines[l.key][last]);
+    const bandLo = Math.min(lines.s20[last], lines.e21[last]), bandHi = Math.max(lines.s20[last], lines.e21[last]);
+    const bandTxt = px > bandHi ? "über dem Bull Market Support Band, das galt in früheren Aufwärtsphasen als gesund" : px < bandLo ? "unter dem Bull Market Support Band, das war in früheren Zyklen typisch für Abwärtsphasen" : "mitten im Bull Market Support Band, also an einer Entscheidungsstelle";
+    const summary = `Bitcoin notiert bei ${price(px)} und liegt ${bandTxt}. ${above.length ? `Über ${above.length === 1 ? "der Linie" : "den Linien"} ${above.map((l) => l.name).join(", ").replace(/, ([^,]*)$/, " und $1")} ` : ""}${above.length && below.length ? "und unter " : below.length ? "Unter " : ""}${below.length ? `${below.length === 1 ? "der Linie" : "den Linien"} ${below.map((l) => l.name).join(", ").replace(/, ([^,]*)$/, " und $1")}` : ""}.`;
+    return `<div class="card note-card"><p>${summary}</p></div>
+      <div class="controls"><div class="segmented small" id="wlRange" role="radiogroup" aria-label="Zeitraum">${["1J", "2J", "4J", "Alles"].map((r) => `<button type="button" data-v="${r}" aria-pressed="${r === range}">${r}</button>`).join("")}</div></div>
+      <div class="card chart-card"><svg viewBox="0 0 ${W} ${H}" class="btc-wma" role="img" aria-label="Bitcoin Kurs mit gleitenden Wochendurchschnitten">${g}</svg>
+        <div class="legend"><span><i style="background:var(--label)"></i>Kurs</span>${WL.map((l) => `<span><i style="background:${l.col}"></i>${l.name}</span>`).join("")}<span><i style="background:#0a84ff;opacity:.3"></i>Support Band</span></div></div>
+      <div class="card table-card" style="margin-top:10px"><table class="wl-table"><thead><tr><th>Linie</th><th>Wert</th><th>Kurs dazu</th><th>Linie 4 Wo.</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="footnote">Gleitende Durchschnitte der Wochenschlusskurse von Yahoo Finance seit September 2014, logarithmische Darstellung. Die laufende Woche zählt mit ihrem aktuellen Kurs. Die 200 Wochen Linie war bisher in jedem Zyklus nahe am Tief, die 50 und 100 Wochen Linie dienten oft als Unterstützung oder Widerstand. Das Bull Market Support Band aus 20 Wochen Linie und 21 Wochen EMA hielt in Aufwärtsphasen meist als Boden.</p>`;
+  }
   function renderBtc() {
     const b = S.markets && S.markets.btc;
     if (!b) { $("btcBox").innerHTML = `<p class="empty">Die Bitcoin Daten werden beim nächsten täglichen Lauf geladen.</p>`; return; }
     const mode = S.btcMode || (S.markets.btc_oi ? "oi" : "monthly");
     const seg = `<div class="controls"><div class="segmented small" id="btcSeg" role="radiogroup" aria-label="Ansicht">
       ${S.markets.btc_oi ? `<button type="button" data-v="oi" aria-pressed="${mode === "oi"}">Open Interest</button>` : ""}
-      <button type="button" data-v="monthly" aria-pressed="${mode === "monthly"}">Monatsrenditen</button>
-      <button type="button" data-v="wma" aria-pressed="${mode === "wma"}">200 Wochen Heatmap</button></div></div>`;
+      ${b.weekly ? `<button type="button" data-v="wl" aria-pressed="${mode === "wl"}">Wochenlinien</button>` : ""}
+      <button type="button" data-v="monthly" aria-pressed="${mode === "monthly"}">Monate</button>
+      <button type="button" data-v="wma" aria-pressed="${mode === "wma"}">200 Wochen</button></div></div>`;
     let body = "";
     if (mode === "oi" && S.markets.btc_oi) {
       body = oiHtml(S.markets.btc_oi);
+    } else if (mode === "wl" && b.weekly) {
+      body = wlHtml(b.weekly);
     } else if (mode === "monthly") {
       const M = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
       const MF = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -810,6 +883,7 @@
     }
     $("btcBox").innerHTML = seg + body;
     segmented($("btcSeg"), (v) => { S.btcMode = v; renderBtc(); });
+    if ($("wlRange")) segmented($("wlRange"), (v) => { S.wlRange = v; renderBtc(); });
   }
   function renderRotation() {
     const r = S.markets && S.markets.rotation;
