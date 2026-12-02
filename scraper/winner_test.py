@@ -12,6 +12,12 @@ of the month, not bought again while held). Decisions only use prices up to the 
   W3  Trailing Stop    if the stock is up after the first month it is held until it closes 15 %
                        below its highest close since purchase, at most 12 months
 
+Added later on request, rules fixed before running (variants on losses):
+  L1  nur Verlierer halten   after 1 month a stock more than 10 % below the purchase price is kept until
+                             it is back at the purchase price, at most 12 months; all others are sold
+  S3  Stop Loss 3 Monate     held 3 months, sold earlier at the first close 10 % below the purchase price
+  S12 Stop Loss 12 Monate    the same with 12 months
+
 Each trade is measured against three indices over exactly the same days: S&P 500 (SPY), the equal
 weighted S&P 500 (RSP) and small caps (Russell 2000, IWM). The equal weighted index and small caps
 are the fairer yardstick for insider buys, which happen mostly in smaller companies.
@@ -37,7 +43,8 @@ M, MAXM = 21, 12
 MINS = [40, 45]
 IDX = {"SPY": "S&P 500", "RSP": "S&P 500 gleich gewichtet", "IWM": "Russell 2000"}
 NAMES = {"B": "1 Monat halten (heutiges Modell)", "W1": "Verlängern, solange der Monat den S&P schlägt",
-         "W2": "12 Monate halten, wenn der erste Monat mindestens +10 % brachte", "W3": "Nach gutem ersten Monat Trailing Stop 15 %"}
+         "W2": "12 Monate halten, wenn der erste Monat mindestens +10 % brachte", "W3": "Nach gutem ersten Monat Trailing Stop 15 %",
+         "L1": "Nur Verlierer über 10 % halten, bis der Kaufkurs zurück ist", "S3": "3 Monate halten, Stop Loss bei −10 %", "S12": "12 Monate halten, Stop Loss bei −10 %"}
 
 
 def ix_ret(q, d0, d1):
@@ -81,6 +88,18 @@ def exit_index(q, spy, i, v):
             if c[j] <= peak * 0.85:
                 return j
         return j if j - i >= M * MAXM else None
+    if v == "L1":
+        if c[j] / c[i] - 1 >= -0.10:
+            return j
+        while j < n - 1 and c[j] < c[i] and j - i < M * MAXM:
+            j += 1
+        return j if c[j] >= c[i] or j - i >= M * MAXM else None
+    if v in ("S3", "S12"):
+        end = i + M * (3 if v == "S3" else MAXM)
+        for k in range(i + 1, min(end, n - 1) + 1):
+            if c[k] <= c[i] * 0.90:
+                return k
+        return end if end < n else None
     raise ValueError(v)
 
 

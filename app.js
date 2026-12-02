@@ -1282,18 +1282,22 @@
       <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Variante</th><th>vor 2025</th><th>pro Jahr seit ${v.first.slice(0, 4)}</th><th>Monate investiert</th><th>Ø Mehrrendite je investiertem Monat</th><th>größter Verlust</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="footnote">Die Regeln wurden festgelegt, bevor ein Ergebnis bekannt war. KGV aus dem Börsenwert am Vortag und dem Jahresgewinn des letzten bereits veröffentlichten Geschäftsjahrs laut SEC. Ein KGV war für ${nf0.format(v.candidates_with_kgv)} von ${nf0.format(v.candidates)} Kaufkandidaten berechenbar, davon waren nur ${nf0.format(v.candidates_profitable)} profitabel. Viele Firmen mit Insiderkäufen schreiben also Verluste. Monatlich die zehn Aktien mit den meisten Punkten, einen Monat gehalten, ohne Kosten.</p>`;
   }
-  function winnerHtml(h) {
+  function winnerHtml(h, mode = "win") {
     if (!h || !h.levels) return "";
     const lv = h.levels.find((l) => l.min === 45) || h.levels[0];
-    const base = lv.variants[0], ext = lv.variants.slice(1);
+    const vs = lv.variants.filter((v) => (mode === "win" ? ["B", "W1", "W2", "W3"] : ["B", "L1", "S3", "S12"]).includes(v.key));
+    if (vs.length < 2) return "";
+    const base = vs[0], ext = vs.slice(1);
     const better = ext.filter((v) => v.per_year > base.per_year);
     const K = Object.keys(h.indices);
-    const rows = lv.variants.map((v) => `<tr${v.key === "B" ? ' class="bt-sel"' : ""}><th scope="row">${esc(v.name)}<span class="bt-sub">${v.n} Käufe · Ø ${nf0.format(v.avg_days)} Handelstage${v.extended ? ` · ${nf0.format(v.extended * 100)} % verlängert` : ""}</span></th>
+    const rows = vs.map((v) => `<tr${v.key === "B" ? ' class="bt-sel"' : ""}><th scope="row">${esc(v.name)}<span class="bt-sub">${v.n} Käufe · Ø ${nf0.format(v.avg_days)} Handelstage${v.extended ? ` · ${nf0.format(v.extended * 100)} % ${mode === "win" ? "verlängert" : "länger als 1 Monat"}` : ""}</span></th>
       <td class="${cls(v.avg)}">${pct(v.avg)}<span class="bt-sub">Median ${pct(v.median)}</span></td><td class="${cls(v.per_year)}">${pct(v.per_year)}</td>
       ${K.map((k) => `<td>${pct(v.vs[k].per_year)}<span class="bt-sub">geschlagen ${nf0.format(v.vs[k].beat * 100)} %</span></td>`).join("")}</tr>`).join("");
-    return `<h3 class="section-head">Gewinner länger laufen lassen</h3>
+    return `${mode === "win" ? `<h3 class="section-head">Gewinner länger laufen lassen</h3>
       <div class="card note-card ${better.length ? "" : "warn"}"><p><b>${better.length ? `${better.length} von ${ext.length} Regeln waren besser als ein Monat.` : "Keine der Regeln war besser als nach einem Monat zu verkaufen."}</b> Bei allen drei Regeln stieg zwar das Ergebnis je Kauf, weil einzelne starke Aktien länger mitgenommen wurden. Gleichzeitig blieb aber auch mehr Geld in Aktien gebunden, die nach dem guten ersten Monat wieder fielen. Pro Jahr gerechnet kam das heutige Modell auf ${pct(base.per_year)}, die Regeln mit Verlängerung auf ${ext.map((v) => pct(v.per_year)).join(", ")}. Ein guter erster Monat sagte bei diesen Aktien also kaum etwas über die Monate danach.</p></div>
-      <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Regel ab ${lv.min} Punkten</th><th>Ø je Kauf</th><th>pro Jahr gebundenes Kapital</th>${K.map((k) => `<th>${esc(h.indices[k])} gleiche Tage</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+      ` : `<h3 class="section-head">Nur Verlierer halten oder Stop Loss</h3>
+      <div class="card note-card ${better.length ? "" : "warn"}"><p><b>${better.length ? `${better.length} von ${ext.length} Regeln waren pro Jahr besser als nach einem Monat zu verkaufen.` : "Keine der Regeln war besser als nach einem Monat zu verkaufen."}</b> Getestet wurde, nach einem Monat nur die Aktien zu behalten, die mehr als 10 % im Minus liegen, bis sie wieder den Kaufkurs erreichen, und alle anderen zu verkaufen. Zum Vergleich steht der umgekehrte Ansatz daneben, ein Stop Loss, der bei 10 % Verlust sofort verkauft. Pro Jahr gerechnet kam das heutige Modell auf ${pct(base.per_year)}, die Regeln auf ${ext.map((v) => pct(v.per_year)).join(", ")}. Das Halten der Verlierer erhöht zwar den Anteil der Käufe im Plus, bindet aber Geld in Aktien, die oft weiter fallen. Der Stop Loss verkauft dagegen viele Aktien im Tief, die sich später wieder erholt hätten.</p></div>
+      `}<div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Regel ab ${lv.min} Punkten</th><th>Ø je Kauf</th><th>pro Jahr gebundenes Kapital</th>${K.map((k) => `<th>${esc(h.indices[k])} gleiche Tage</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
       <p class="footnote">Die Regeln standen vor dem Test fest. Verlängert wird nur mit Kursen, die am Tag der Entscheidung bekannt waren, höchstens bis 12 Monate. Jeder Kauf wurde über genau dieselben Tage mit drei Indizes verglichen. Der gleich gewichtete S&amp;P 500 und der Russell 2000 der kleineren Firmen sind für Insiderkäufe der fairere Maßstab, weil diese meist bei kleineren Unternehmen vorkommen. Auch gegen diese Indizes lag aber jede Regel zurück. Signale von ${fmtDate(h.first)} bis ${fmtDate(h.last)}, ohne Kosten.</p>`;
   }
   function holdProfitHtml(h) {
@@ -1471,6 +1475,7 @@
       ${kgvHtml(S.kgv)}
       ${holdProfitHtml(S.holdProfit)}
       ${winnerHtml(S.winner)}
+      ${winnerHtml(S.winner, "loss")}
       <div id="holdBox">${holdHtml(curHold())}</div>
       ${researchHtml(b.research)}
       ${fiveYearHtml(b.fiveyear)}
