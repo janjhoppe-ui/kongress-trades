@@ -203,7 +203,7 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
     krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json")]).then(([m, ind, bt]) => { S.btcInd = ind; S.btcBt = bt; initKrypto(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; })])
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; })])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
@@ -1282,6 +1282,19 @@
       <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Variante</th><th>vor 2025</th><th>pro Jahr seit ${v.first.slice(0, 4)}</th><th>Monate investiert</th><th>Ø Mehrrendite je investiertem Monat</th><th>größter Verlust</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="footnote">Die Regeln wurden festgelegt, bevor ein Ergebnis bekannt war. KGV aus dem Börsenwert am Vortag und dem Jahresgewinn des letzten bereits veröffentlichten Geschäftsjahrs laut SEC. Ein KGV war für ${nf0.format(v.candidates_with_kgv)} von ${nf0.format(v.candidates)} Kaufkandidaten berechenbar, davon waren nur ${nf0.format(v.candidates_profitable)} profitabel. Viele Firmen mit Insiderkäufen schreiben also Verluste. Monatlich die zehn Aktien mit den meisten Punkten, einen Monat gehalten, ohne Kosten.</p>`;
   }
+  function stratHtml(h) {
+    if (!h || !h.strategies) return "";
+    const P = ["gesamt", "2007 bis 2014", "seit 2015"];
+    const bh = h.strategies[0];
+    const beatOld = h.strategies.slice(1).filter((x) => x.beats_bh["2007 bis 2014"]).length, beatNew = h.strategies.slice(1).filter((x) => x.beats_bh["seit 2015"]).length;
+    const rows = h.strategies.map((x) => `<tr${x.key === "BH" ? ' class="bt-sel"' : ""}><th scope="row">${esc(x.name)}<span class="bt-sub">${esc(x.rule)}</span></th>
+      ${P.map((p) => { const g = x.periods[p]; return `<td class="${x.key === "BH" ? "" : g.cagr > bh.periods[p].cagr ? "up" : "down"}">${pct(g.cagr)}<span class="bt-sub">Sharpe ${nf2.format(g.sharpe)}</span></td>`; }).join("")}
+      <td class="down">${pct(x.periods.gesamt.max_dd)}</td><td>${nf1.format(x.switches_per_year)}</td></tr>`).join("");
+    return `<h3 class="section-head">Bekannte Strategien im Test</h3>
+      <div class="card note-card ${beatNew ? "" : "warn"}"><p><b>${beatNew ? `${beatNew} von ${h.strategies.length - 1} Strategien schlugen den S&P 500 seit 2015.` : "Seit 2015 schlug keine der bekannten Strategien den S&P 500."}</b> Getestet wurden Strategien, die online häufig als erfolgreich beschrieben werden, alle mit denselben Regeln, Dividenden und 0,1 % Kosten je Umschichtung. Von 2007 bis 2014 lagen noch ${beatOld} vorne, vor allem weil Trendregeln die Finanzkrise 2008 umgingen. Die meisten Strategien wurden genau in dieser Zeit entwickelt und veröffentlicht. Die Jahre seit 2015 sind deshalb der ehrliche Test, und dort lag ${beatNew ? "meist" : "immer"} einfaches Kaufen und Halten vorne. Was die Trendregeln zuverlässig leisteten, waren kleinere Verluste in Crashs.</p></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Strategie</th><th>pro Jahr gesamt</th><th>2007 bis 2014</th><th>seit 2015</th><th>größter Verlust</th><th>Umschichtungen pro Jahr</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="footnote">Kurse von Yahoo Finance mit wieder angelegten Dividenden, ${fmtDate(h.start)} bis ${fmtDate(h.end)}. Signale nutzen nur Schlusskurse bis zum Vortag. Staatsanleihen sind 7 bis 10 jährige US Anleihen (IEF), Tagesgeld sind kurzlaufende US Anleihen (SHY). Der Sharpe Wert misst die Rendite über Tagesgeld je Einheit Schwankung, höher ist besser. Grün heißt besser als Kaufen und Halten im selben Zeitraum.</p>`;
+  }
   function winnerHtml(h, mode = "win") {
     if (!h || !h.levels) return "";
     const lv = h.levels.find((l) => l.min === 45) || h.levels[0];
@@ -1480,6 +1493,7 @@
       ${winnerHtml(S.winner)}
       ${winnerHtml(S.winner, "loss")}
       ${winnerHtml(S.winner, "add")}
+      ${stratHtml(S.strat)}
       <div id="holdBox">${holdHtml(curHold())}</div>
       ${researchHtml(b.research)}
       ${fiveYearHtml(b.fiveyear)}
