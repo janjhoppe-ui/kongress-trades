@@ -157,6 +157,7 @@ def main():
                         # without a Wikipedia text, try again after a week
                         "checked": (today if desc and desc.get("source", "").startswith("Wikipedia") else today - dt.timedelta(days=53)).isoformat()}
             log(f"  {t}: {len(lst)} German venues, description {'yes' if desc and desc.get('text') else 'no'}")
+            cf.write_text(json.dumps(cache, ensure_ascii=False, separators=(",", ":")))  # save after every stock
     cf.write_text(json.dumps(cache, ensure_ascii=False, separators=(",", ":")))
 
 
