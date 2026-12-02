@@ -203,7 +203,7 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
     krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json")]).then(([m, ind, bt]) => { S.btcInd = ind; S.btcBt = bt; initKrypto(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; })])
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; }), getJSON("data/paper_test.json").then((v) => { S.paper = v; })])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
@@ -1282,6 +1282,29 @@
       <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Variante</th><th>vor 2025</th><th>pro Jahr seit ${v.first.slice(0, 4)}</th><th>Monate investiert</th><th>Ø Mehrrendite je investiertem Monat</th><th>größter Verlust</th></tr></thead><tbody>${rows}</tbody></table></div>
       <p class="footnote">Die Regeln wurden festgelegt, bevor ein Ergebnis bekannt war. KGV aus dem Börsenwert am Vortag und dem Jahresgewinn des letzten bereits veröffentlichten Geschäftsjahrs laut SEC. Ein KGV war für ${nf0.format(v.candidates_with_kgv)} von ${nf0.format(v.candidates)} Kaufkandidaten berechenbar, davon waren nur ${nf0.format(v.candidates_profitable)} profitabel. Viele Firmen mit Insiderkäufen schreiben also Verluste. Monatlich die zehn Aktien mit den meisten Punkten, einen Monat gehalten, ohne Kosten.</p>`;
   }
+  function paperHtml(h) {
+    if (!h || !h.insider) return "";
+    const ex = (x) => x ? `<span class="${cls(x.excess)}">${pct(x.excess)}</span>` : "–";
+    const tcell = (x) => x ? `<td>${ex(x)}<span class="bt-sub">t ${nf1.format(x.t)} · ${nf0.format(x.stocks)} Aktien</span></td>` : "<td>–</td>";
+    const ins = h.insider.map((g) => `<tr${g.key === "pool" ? ' class="bt-sel"' : ""}><th scope="row">${esc(g.name)}<span class="bt-sub">${esc(g.paper || "Vergleichsbasis")}</span></th>
+      ${tcell(g.group.all)}<td>${ex(g.group.before_2025)}</td><td>${ex(g.group.since_2025)}</td>
+      <td>${g.counter && g.counter.all ? `${ex(g.counter.all)}<span class="bt-sub">${esc(g.counter_name)}</span>` : "–"}</td></tr>`).join("");
+    const sig = h.insider.filter((g) => g.group.all && g.group.all.t >= 2 && g.key !== "pool");
+    const cg = h.congress || [];
+    const H = ["1 Monat", "3 Monate", "12 Monate"];
+    const cell = (x) => x ? `<td class="${cls(x.excess)}">${pct(x.excess)}<span class="bt-sub">${nf0.format(x.n)} Käufe · ±${pct(x.se, false)}</span></td>` : "<td>–</td>";
+    const con = cg.map((g, i) => `<tr${i === 0 ? ' class="bt-sel"' : ""}><th scope="row">${esc(g.name)}</th>${H.map((k) => cell(g.h["trade_" + k]) + cell(g.h["filed_" + k])).join("")}</tr>`).join("");
+    const all = cg[0] && cg[0].h, a12 = all && all["trade_12 Monate"], f12 = all && all["filed_12 Monate"];
+    const m = h.congress_meta || {};
+    return `<h3 class="section-head">Studien mit den Daten dieser Seite geprüft</h3>
+      <div class="card note-card ${sig.length ? "" : "warn"}"><p><b>${sig.length ? `${sig.length} Aussage${sig.length === 1 ? " ließ" : "n ließen"} sich bestätigen.` : "Keine der Aussagen aus den Studien ließ sich mit den Daten dieser Seite verlässlich bestätigen."}</b> Für jede Aussage wurde jeden Monat ein gleich gewichtetes Depot aus allen passenden Aktien gebildet und einen Monat gehalten. Die Zahlen zeigen, wie viel das Depot im Schnitt pro Monat besser oder schlechter lief als der S&amp;P 500. Ab einem t Wert von etwa 2 gilt ein Unterschied als statistisch gesichert.</p></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Aussage und Studie</th><th>pro Monat gegenüber S&amp;P 500</th><th>vor 2025</th><th>seit 2025</th><th>Gegengruppe</th></tr></thead><tbody>${ins}</tbody></table></div>
+      <p class="footnote">Grundlage sind jeden Monat seit ${fmtDate(h.insider_meta.first)} die 60 Aktien mit den stärksten Insider und 13F Signalen, zusammen ${nf0.format(h.insider_meta.observations)} Beobachtungen. Den Börsenwert gibt es für ${nf0.format(h.insider_meta.with_cap)} davon. Weil die Auswahl schon nach Insiderkäufen vorsortiert ist, kaufen fast immer mehrere Insider, und fast alle gelten als opportunistisch. Die Studien beziehen sich dagegen auf alle Insiderkäufe am Markt.</p>
+      ${cg.length ? `<h3 class="section-head">Käufe von Kongressmitgliedern</h3>
+      <div class="card note-card"><p><b>${a12 && a12.excess > 0 ? "Die Käufe der Abgeordneten lagen über ein Jahr vor dem S&amp;P 500." : "Die Käufe der Abgeordneten lagen über ein Jahr hinter dem S&amp;P 500."}</b> Über 12 Monate ab dem Handelstag war es im Schnitt ${a12 ? pct(a12.excess) : "–"} gegenüber dem Index, ab dem Tag der Meldung ${f12 ? pct(f12.excess) : "–"}. Nur ab der Meldung kann man selbst nachkaufen, im Median vergehen bis dahin ${m.lag_median != null ? nf0.format(m.lag_median) : "–"} Tage. Frühe Studien wie Ziobrowski (2004) fanden einen großen Vorsprung der Senatoren, neuere wie Eggers und Hainmueller (2013) und Belmont und Kollegen (2022) keinen.</p></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th rowspan="2">Gruppe</th>${H.map((k) => `<th colspan="2">${k}</th>`).join("")}</tr><tr>${H.map(() => "<th>ab Handel</th><th>ab Meldung</th>").join("")}</tr></thead><tbody>${con}</tbody></table></div>
+      <p class="footnote">${nf0.format(m.priced || 0)} von ${nf0.format(m.purchases || 0)} Aktienkäufen seit ${fmtDate(m.first)} mit Kursen bei Yahoo, jeweils gegenüber dem S&amp;P 500 über dieselben Tage. Der Standardfehler ist eine Untergrenze, weil Käufe derselben Person oft zusammenhängen. Käufe der letzten Monate fehlen bei den längeren Zeiträumen.</p>` : ""}`;
+  }
   function stratHtml(h) {
     if (!h || !h.strategies) return "";
     const P = ["gesamt", "2007 bis 2014", "seit 2015"];
@@ -1493,6 +1516,7 @@
       ${winnerHtml(S.winner)}
       ${winnerHtml(S.winner, "loss")}
       ${winnerHtml(S.winner, "add")}
+      ${paperHtml(S.paper)}
       ${stratHtml(S.strat)}
       <div id="holdBox">${holdHtml(curHold())}</div>
       ${researchHtml(b.research)}
