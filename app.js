@@ -1545,7 +1545,7 @@
     const pastHtml = past.map(day).join("");
     box.innerHTML = (nextHtml || `<p class="empty">Für den Rest der Woche stehen keine wichtigen Termine an.</p>`)
       + (pastHtml ? `<details class="card recap-hist"><summary>Bereits vorbei in dieser Woche</summary>${pastHtml}</details>` : "")
-      + `<p class="footnote">Uhrzeiten in deutscher Zeit. Fett markiert sind Termine, die erfahrungsgemäß den ganzen Markt bewegen. Quartalszahlen sind auf Unternehmen ab 20 Mrd. $ Börsenwert und Werte von den Listen dieser Seite beschränkt. Die Prognose ist der Mittelwert der Schätzungen von Volkswirten und Analysten. Quelle Nasdaq.</p>`;
+      + `<p class="footnote">Der Kalender wird jeden Sonntag für die neue Woche erstellt. Uhrzeiten in deutscher Zeit. Fett markiert sind Termine, die erfahrungsgemäß den ganzen Markt bewegen. Quartalszahlen sind auf Unternehmen ab 20 Mrd. $ Börsenwert und Werte von den Listen dieser Seite beschränkt. Die Prognose ist der Mittelwert der Schätzungen von Volkswirten und Analysten. Quelle Nasdaq.</p>`;
   }
   function themeCard(t) {
     const W = t.windows.map((w) => w[0]);
