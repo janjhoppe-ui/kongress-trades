@@ -203,7 +203,7 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
     krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json")]).then(([m, ind, bt]) => { S.btcInd = ind; S.btcBt = bt; initKrypto(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; })])
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; })])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
@@ -1269,6 +1269,31 @@
         <div class="legend"><span><i style="background:var(--blue)"></i>Variante ${best.key}</span><span><i style="background:var(--label-3)"></i>Aktuelles Modell</span><span><i style="background:var(--label-2)"></i>S&amp;P 500</span></div></div>
       <p class="footnote">Monatlich die zehn Aktien mit den meisten Punkten, einen Monat gehalten, ohne Kosten, von ${fmtDate(v.first)} bis ${fmtDate(v.last)}. Fundamentaldaten aus den XBRL Daten der SEC, berücksichtigt erst nach ihrer Veröffentlichung, für ${nf0.format(v.with_fundamentals)} von ${nf0.format(v.observations)} Fällen verfügbar. Firmen ohne Zahlen fallen in B bis E heraus. In Monaten mit weniger als drei passenden Aktien liegt das Geld im S&amp;P 500, bei Variante ${best.key} war das in ${best.empty_months} von ${best.total.months} Monaten so. Ein Teil ihrer Nähe zum Index kommt also einfach daher, dass sie oft gar nicht investiert war. Die SEC Daten enthalten spätere Korrekturen, und Firmen, die ihr Kürzel geändert haben oder nicht mehr gelistet sind, fehlen teilweise.</p>`;
   }
+  function kgvHtml(v) {
+    if (!v || !v.variants) return "";
+    const rows = v.variants.map((x) => `<tr><th scope="row"><b>${x.key}</b> ${esc(x.name)}</th>
+      <td><span class="${cls(x.before_2025.total - x.before_2025.spy_total)}">${pct(x.before_2025.total)}</span><span class="bt-sub">S&amp;P ${pct(x.before_2025.spy_total)}</span></td>
+      <td>${pct(x.cagr)}<span class="bt-sub">S&amp;P ${pct(x.cagr_spy)}</span></td>
+      <td>${x.invested.months} von ${x.total.months}</td>
+      <td class="${cls(x.invested.avg_excess)}">${pct(x.invested.avg_excess, true)}</td><td>${pct(x.max_drawdown)}</td></tr>`).join("");
+    const a = v.variants[0], best = v.variants.slice(1).reduce((m, x) => (x.invested.avg_excess > m.invested.avg_excess ? x : m));
+    return `<h3 class="section-head">Kurs Gewinn Verhältnis im Test</h3>
+      <div class="card note-card ${v.any_robust ? "" : "warn"}"><p><b>${v.any_robust ? "Mindestens eine KGV Regel hat den S&amp;P 500 vor 2025 verlässlich geschlagen." : "Das KGV verbessert das Modell nicht."}</b> In den Monaten, in denen tatsächlich Aktien gekauft wurden, lag das aktuelle Modell im Schnitt ${pct(a.invested.avg_excess)} pro Monat neben dem S&amp;P 500, die beste KGV Variante ${best.key} bei ${pct(best.invested.avg_excess)}. Je strenger der KGV Filter, desto schlechter wurde es. Die Gesamtrendite einiger Varianten sieht nur deshalb besser aus, weil sie oft gar keine passende Aktie fanden und das Geld dann im Index lag.</p></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Variante</th><th>vor 2025</th><th>pro Jahr seit ${v.first.slice(0, 4)}</th><th>Monate investiert</th><th>Ø Mehrrendite je investiertem Monat</th><th>größter Verlust</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="footnote">Die Regeln wurden festgelegt, bevor ein Ergebnis bekannt war. KGV aus dem Börsenwert am Vortag und dem Jahresgewinn des letzten bereits veröffentlichten Geschäftsjahrs laut SEC. Ein KGV war für ${nf0.format(v.candidates_with_kgv)} von ${nf0.format(v.candidates)} Kaufkandidaten berechenbar, davon waren nur ${nf0.format(v.candidates_profitable)} profitabel. Viele Firmen mit Insiderkäufen schreiben also Verluste. Monatlich die zehn Aktien mit den meisten Punkten, einen Monat gehalten, ohne Kosten.</p>`;
+  }
+  function holdProfitHtml(h) {
+    if (!h || !h.levels) return "";
+    const lv = h.levels.find((l) => l.min === 45) || h.levels[0];
+    const rows = lv.holds.map((x) => [["fest", "Fest verkaufen"], ["aussitzen", "Verluste aussitzen"]].map(([k, name]) => { const s = x[k]; return `<tr${k === "aussitzen" ? ' class="bt-sel"' : ""}><th scope="row">${x.months} Monate, ${name}<span class="bt-sub">${s.n} Käufe</span></th>
+      <td class="${cls(s.avg)}">${pct(s.avg)}<span class="bt-sub">Median ${pct(s.median)}</span></td><td>${nf0.format(s.hit * 100)} %<span class="bt-sub">vor S&amp;P ${nf0.format(s.beat_spy * 100)} %</span></td>
+      <td>${nf0.format(s.avg_days)} Tage<span class="bt-sub">längste ${nf0.format(s.max_days)}</span></td><td class="${cls(s.per_year - s.per_year_spy)}">${pct(s.per_year)}<span class="bt-sub">S&amp;P ${pct(s.per_year_spy)}</span></td>
+      <td>${s.open ? `${s.open}<span class="bt-sub">Ø ${pct(s.open_avg)}</span>` : "–"}</td></tr>`; }).join("")).join("");
+    return `<h3 class="section-head">Verluste aussitzen statt fest verkaufen</h3>
+      <div class="card note-card"><p>Gekauft wurde jede Aktie ab ${lv.min} Punkten. Bei „fest verkaufen“ wird sie nach der Haltedauer in jedem Fall verkauft. Bei „Verluste aussitzen“ werden Gewinner nach der Haltedauer verkauft, Verlierer aber so lange gehalten, bis sie wieder mindestens den Kaufkurs erreichen. Entscheidend ist die Rendite pro Jahr des gebundenen Kapitals, denn ausgesessene Verluste binden Geld oft sehr lange.</p></div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Regel</th><th>Ø Ergebnis je Kauf</th><th>im Plus</th><th>Ø Haltedauer</th><th>pro Jahr gebundenes Kapital</th><th>noch offen</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="footnote">Ohne Kosten, Kurse von Yahoo Finance, Signale von ${fmtDate(h.first)} bis ${fmtDate(h.last)}, Kurse bis ${fmtDate(h.data_end)}. „Noch offen“ sind Käufe, die bis heute nicht wieder den Kaufkurs erreicht haben, bewertet zum letzten Kurs. Der S&amp;P 500 wurde jeweils über genau dieselben Tage gemessen. Aktien, die nach einer Pleite von der Börse genommen wurden, fehlen bei Yahoo meist. Das schönt besonders das Aussitzen, denn diese Fälle hätten nie wieder den Kaufkurs erreicht.</p>`;
+  }
   function holdHtml(h) {
     if (!h || !h.horizons) return "";
     const thrSeg = S.backtest && S.backtest.hold45 ? `<div class="controls"><div class="segmented small" id="holdThr" role="radiogroup" aria-label="Mindestpunktzahl"><button type="button" data-v="40" aria-pressed="${h.min_score === 40}">ab 40 Punkten</button><button type="button" data-v="45" aria-pressed="${h.min_score === 45}">ab 45 Punkten</button>${S.backtest.hold50 ? `<button type="button" data-v="50" aria-pressed="${h.min_score === 50}">ab 50 Punkten</button>` : ""}</div></div>` : "";
@@ -1425,6 +1450,8 @@
     requestAnimationFrame(() => { segmented($("holdSeg"), () => {}); segmented($("holdThr"), () => {}); });
     $("btBox").innerHTML = `
       ${variantsHtml(S.variants)}
+      ${kgvHtml(S.kgv)}
+      ${holdProfitHtml(S.holdProfit)}
       <div id="holdBox">${holdHtml(curHold())}</div>
       ${researchHtml(b.research)}
       ${fiveYearHtml(b.fiveyear)}
