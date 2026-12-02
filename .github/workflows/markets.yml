@@ -1,8 +1,8 @@
-name: Marktkurse aktualisieren
+name: Marktkurse aktualisieren (nur manuell)
 
+# Die Kurse werden einmal täglich im Workflow update.yml geholt.
+# Dieser Workflow bleibt nur für einen manuellen Abruf über "Run workflow".
 on:
-  schedule:
-    - cron: "41 * * * *"   # jede Stunde
   workflow_dispatch: {}
 
 permissions:

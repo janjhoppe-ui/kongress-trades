@@ -607,8 +607,8 @@
   function initMarkets(d) {
     S.markets = d;
     if (!d || !d.markets.length) { subtitles.maerkte = "Noch keine Kursdaten vorhanden"; return; }
-    subtitles.maerkte = updatedText(d.updated, " · stündliche Aktualisierung");
-    $("mNote").textContent = "Kurse von Yahoo Finance. Indizes in Punkten, Gold und Silber als Terminkontrakt je Feinunze in US Dollar, Kryptowährungen in US Dollar. Die Seite wird jede Stunde aktualisiert, am Wochenende handeln nur Kryptowährungen. Zum Abfahren des Diagramms mit dem Finger oder der Maus über die Kurve fahren.";
+    subtitles.maerkte = updatedText(d.updated, " · tägliche Aktualisierung");
+    $("mNote").textContent = "Kurse von Yahoo Finance. Indizes in Punkten, Gold und Silber als Terminkontrakt je Feinunze in US Dollar, Kryptowährungen in US Dollar. Die Kurse werden einmal täglich am Morgen aktualisiert und zeigen den letzten Schlusskurs, bei Kryptowährungen den Stand am Morgen. Zum Abfahren des Diagramms mit dem Finger oder der Maus über die Kurve fahren.";
     renderMarketGrid(); renderMarketDetail(); renderRotation(); renderBtc();
   }
   const QCLS = { "Führend": "add", "Schwächer werdend": "cut", "Nachlaufend": "out", "Sich erholend": "new" };
@@ -655,11 +655,11 @@
         <div class="tile"><div class="k">Stimmung</div><div class="v">${pcr < 0.7 ? "optimistisch" : pcr > 1 ? "vorsichtig" : "ausgeglichen"}</div><div class="s">Put Call Verhältnis ${nf2.format(pcr)}</div></div></div>
       <div class="card chart-card" style="margin-top:10px"><svg viewBox="0 0 ${W} ${H}" class="oi-svg" role="img" aria-label="Open Interest der Bitcoin Optionen nach Preis">${g}</svg>
         <div class="legend"><span><i style="background:var(--green-dot)"></i>Calls, Wetten auf steigende Kurse (${nf0.format(sumUp)} BTC über dem Kurs)</span><span><i style="background:var(--red-dot)"></i>Puts, Wetten auf fallende Kurse (${nf0.format(sumDown)} BTC unter dem Kurs)</span></div></div>
-      <p class="footnote">So liest du das Diagramm. Von links nach rechts stehen die Bitcoin Preise in Schritten von ${nf0.format(step / 1000)} Tausend Dollar. Grüne Säulen zeigen, wie viele Bitcoin in Calls auf diesen Preis laufen, rote Säulen das Gleiche für Puts. Hohe Säulen nahe am Kurs wirken oft wie Magnete oder Bremsen, weil Händler dort ihre Positionen absichern. Der große Verfall am ${fmtDate(o.big_expiry)} betrifft ${nf0.format(o.big_expiry_oi)} BTC, sein Max Pain Preis liegt bei ${usd(o.max_pain)}. Quelle Deribit, Stand ${new Date(o.time).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} Uhr, stündlich aktualisiert.</p>`;
+      <p class="footnote">So liest du das Diagramm. Von links nach rechts stehen die Bitcoin Preise in Schritten von ${nf0.format(step / 1000)} Tausend Dollar. Grüne Säulen zeigen, wie viele Bitcoin in Calls auf diesen Preis laufen, rote Säulen das Gleiche für Puts. Hohe Säulen nahe am Kurs wirken oft wie Magnete oder Bremsen, weil Händler dort ihre Positionen absichern. Der große Verfall am ${fmtDate(o.big_expiry)} betrifft ${nf0.format(o.big_expiry_oi)} BTC, sein Max Pain Preis liegt bei ${usd(o.max_pain)}. Quelle Deribit, Stand ${new Date(o.time).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} Uhr, täglich aktualisiert.</p>`;
   }
   function renderBtc() {
     const b = S.markets && S.markets.btc;
-    if (!b) { $("btcBox").innerHTML = `<p class="empty">Die Bitcoin Daten werden beim nächsten stündlichen Lauf geladen.</p>`; return; }
+    if (!b) { $("btcBox").innerHTML = `<p class="empty">Die Bitcoin Daten werden beim nächsten täglichen Lauf geladen.</p>`; return; }
     const mode = S.btcMode || (S.markets.btc_oi ? "oi" : "monthly");
     const seg = `<div class="controls"><div class="segmented small" id="btcSeg" role="radiogroup" aria-label="Ansicht">
       ${S.markets.btc_oi ? `<button type="button" data-v="oi" aria-pressed="${mode === "oi"}">Open Interest</button>` : ""}
@@ -722,7 +722,7 @@
   }
   function renderRotation() {
     const r = S.markets && S.markets.rotation;
-    if (!r || !r.sectors.length) { $("rotBox").innerHTML = `<p class="empty">Die Sektordaten werden beim nächsten stündlichen Lauf geladen.</p>`; return; }
+    if (!r || !r.sectors.length) { $("rotBox").innerHTML = `<p class="empty">Die Sektordaten werden beim nächsten täglichen Lauf geladen.</p>`; return; }
     const secs = r.sectors.filter((x) => x.tail && x.tail.length);
     // summary sentences
     const by1m = [...secs].sort((a, b) => (b.rel["1m"] ?? -9) - (a.rel["1m"] ?? -9));
