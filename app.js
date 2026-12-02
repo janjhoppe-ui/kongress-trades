@@ -1285,20 +1285,23 @@
   function winnerHtml(h, mode = "win") {
     if (!h || !h.levels) return "";
     const lv = h.levels.find((l) => l.min === 45) || h.levels[0];
-    const vs = lv.variants.filter((v) => (mode === "win" ? ["B", "W1", "W2", "W3"] : ["B", "L1", "S3", "S12"]).includes(v.key));
+    const vs = lv.variants.filter((v) => ({ win: ["B", "W1", "W2", "W3"], loss: ["B", "L1", "S3", "S12"], add: ["B", "N1", "N2"] }[mode]).includes(v.key));
     if (vs.length < 2) return "";
     const base = vs[0], ext = vs.slice(1);
     const better = ext.filter((v) => v.per_year > base.per_year);
     const K = Object.keys(h.indices);
-    const rows = vs.map((v) => `<tr${v.key === "B" ? ' class="bt-sel"' : ""}><th scope="row">${esc(v.name)}<span class="bt-sub">${v.n} Käufe · Ø ${nf0.format(v.avg_days)} Handelstage${v.extended ? ` · ${nf0.format(v.extended * 100)} % ${mode === "win" ? "verlängert" : "länger als 1 Monat"}` : ""}</span></th>
+    const rows = vs.map((v) => `<tr${v.key === "B" ? ' class="bt-sel"' : ""}><th scope="row">${esc(v.name)}<span class="bt-sub">${v.n} Käufe · Ø ${nf0.format(v.avg_days)} Handelstage${v.extended ? ` · ${nf0.format(v.extended * 100)} % ${mode === "win" ? "verlängert" : "länger als 1 Monat"}` : ""}${v.added ? ` · davon ${v.added} Nachkäufe` : ""}</span></th>
       <td class="${cls(v.avg)}">${pct(v.avg)}<span class="bt-sub">Median ${pct(v.median)}</span></td><td class="${cls(v.per_year)}">${pct(v.per_year)}</td>
       ${K.map((k) => `<td>${pct(v.vs[k].per_year)}<span class="bt-sub">geschlagen ${nf0.format(v.vs[k].beat * 100)} %</span></td>`).join("")}</tr>`).join("");
-    return `${mode === "win" ? `<h3 class="section-head">Gewinner länger laufen lassen</h3>
+    return `${mode === "add" ? `<h3 class="section-head">Nach 10 % Verlust nachkaufen</h3>
+      <div class="card note-card"><p><b>${(() => { const n2 = ext.find((v) => v.key === "N2"); return n2 && n2.per_year > base.per_year ? "Nachkaufen und einen Monat später verkaufen war besser, aber nicht verlässlich." : "Nachkaufen war nicht besser."; })()}</b> Lag eine Aktie nach dem ersten Monat mehr als 10 % im Minus, wurde fiktiv noch einmal derselbe Betrag gekauft. Der Nachkauf bindet zusätzliches Geld und zählt deshalb als eigener Kauf. Pro Jahr gerechnet kam das heutige Modell auf ${pct(base.per_year)}, die Regeln mit Nachkauf auf ${ext.map((v) => pct(v.per_year)).join(" und ")}. Der Vorteil kommt ganz aus dem Monat nach dem Nachkauf. Wie die Tabelle darunter zeigt, schwankt dieser Monat aber stark zwischen den Zeiträumen und ist bei so wenigen Fällen statistisch nicht vom Zufall zu unterscheiden.</p></div>
+      ${(lv.rebound || []).length ? `<div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Monat nach dem Nachkauf</th><th>Fälle</th><th>Ø Rendite</th><th>Median</th><th>im Plus</th><th>gegenüber S&amp;P 500</th></tr></thead><tbody>${lv.rebound.map((r) => `<tr${r.period === "gesamt" ? ' class="bt-sel"' : ""}><th scope="row">${esc(r.period)}</th><td>${r.n}</td><td class="${cls(r.avg)}">${pct(r.avg)}</td><td class="${cls(r.median)}">${pct(r.median)}</td><td>${nf0.format(r.hit * 100)} %</td><td class="${cls(r.excess)}">${pct(r.excess)}<span class="bt-sub">Standardfehler ±${pct(r.se, false)}</span></td></tr>`).join("")}</tbody></table></div>` : ""}
+      ` : mode === "win" ? `<h3 class="section-head">Gewinner länger laufen lassen</h3>
       <div class="card note-card ${better.length ? "" : "warn"}"><p><b>${better.length ? `${better.length} von ${ext.length} Regeln waren besser als ein Monat.` : "Keine der Regeln war besser als nach einem Monat zu verkaufen."}</b> Bei allen drei Regeln stieg zwar das Ergebnis je Kauf, weil einzelne starke Aktien länger mitgenommen wurden. Gleichzeitig blieb aber auch mehr Geld in Aktien gebunden, die nach dem guten ersten Monat wieder fielen. Pro Jahr gerechnet kam das heutige Modell auf ${pct(base.per_year)}, die Regeln mit Verlängerung auf ${ext.map((v) => pct(v.per_year)).join(", ")}. Ein guter erster Monat sagte bei diesen Aktien also kaum etwas über die Monate danach.</p></div>
       ` : `<h3 class="section-head">Nur Verlierer halten oder Stop Loss</h3>
       <div class="card note-card ${better.length ? "" : "warn"}"><p><b>${better.length ? `${better.length} von ${ext.length} Regeln waren pro Jahr besser als nach einem Monat zu verkaufen.` : "Keine der Regeln war besser als nach einem Monat zu verkaufen."}</b> Getestet wurde, nach einem Monat nur die Aktien zu behalten, die mehr als 10 % im Minus liegen, bis sie wieder den Kaufkurs erreichen, und alle anderen zu verkaufen. Zum Vergleich steht der umgekehrte Ansatz daneben, ein Stop Loss, der bei 10 % Verlust sofort verkauft. Pro Jahr gerechnet kam das heutige Modell auf ${pct(base.per_year)}, die Regeln auf ${ext.map((v) => pct(v.per_year)).join(", ")}. Das Halten der Verlierer erhöht zwar den Anteil der Käufe im Plus, bindet aber Geld in Aktien, die oft weiter fallen. Der Stop Loss verkauft dagegen viele Aktien im Tief, die sich später wieder erholt hätten.</p></div>
       `}<div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Regel ab ${lv.min} Punkten</th><th>Ø je Kauf</th><th>pro Jahr gebundenes Kapital</th>${K.map((k) => `<th>${esc(h.indices[k])} gleiche Tage</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
-      <p class="footnote">Die Regeln standen vor dem Test fest. Verlängert wird nur mit Kursen, die am Tag der Entscheidung bekannt waren, höchstens bis 12 Monate. Jeder Kauf wurde über genau dieselben Tage mit drei Indizes verglichen. Der gleich gewichtete S&amp;P 500 und der Russell 2000 der kleineren Firmen sind für Insiderkäufe der fairere Maßstab, weil diese meist bei kleineren Unternehmen vorkommen. Auch gegen diese Indizes lag aber jede Regel zurück. Signale von ${fmtDate(h.first)} bis ${fmtDate(h.last)}, ohne Kosten.</p>`;
+      <p class="footnote">Die Regeln standen vor dem Test fest. Verlängert wird nur mit Kursen, die am Tag der Entscheidung bekannt waren, höchstens bis 12 Monate. Jeder Kauf wurde über genau dieselben Tage mit drei Indizes verglichen. Der gleich gewichtete S&amp;P 500 und der Russell 2000 der kleineren Firmen sind für Insiderkäufe der fairere Maßstab, weil diese meist bei kleineren Unternehmen vorkommen. ${(() => { const w = vs.flatMap((v) => K.filter((k) => v.per_year > v.vs[k].per_year).map((k) => `${v.key === "B" ? "das heutige Modell" : "„" + v.name + "“"} gegenüber dem ${h.indices[k]}`)); return w.length ? `Vorne lag nur ${w.join(", ")}.` : "Auch gegen diese Indizes lag aber jede Regel zurück."; })()} Signale von ${fmtDate(h.first)} bis ${fmtDate(h.last)}, ohne Kosten.</p>`;
   }
   function holdProfitHtml(h) {
     if (!h || !h.levels) return "";
@@ -1476,6 +1479,7 @@
       ${holdProfitHtml(S.holdProfit)}
       ${winnerHtml(S.winner)}
       ${winnerHtml(S.winner, "loss")}
+      ${winnerHtml(S.winner, "add")}
       <div id="holdBox">${holdHtml(curHold())}</div>
       ${researchHtml(b.research)}
       ${fiveYearHtml(b.fiveyear)}
