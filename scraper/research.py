@@ -84,7 +84,7 @@ def collect():
         iso = d.isoformat()
         snaps[d] = bt.scores_at(d, ins, f13, [])
         cut60 = (d - dt.timedelta(days=60)).isoformat()
-        e = defaultdict(lambda: {"opp": False, "ceo": False})
+        e = defaultdict(lambda: {"opp": False, "ceo": False, "stake": 0.0})
         for r in by_filed:
             if r["filed"] >= iso:
                 break
@@ -92,6 +92,9 @@ def collect():
                 x = e[r["ticker"]]
                 x["opp"] |= not r["routine"]
                 x["ceo"] |= r["ceo"]
+                before = (r.get("owned_after") or 0) - (r.get("shares") or 0)
+                inc = (r.get("shares") or 0) / before if before > 0 else (1.0 if r.get("shares") else 0.0)
+                x["stake"] = max(x["stake"], inc)
         extra[d] = e
         log(f"  scored {iso}")
     universe = set()
@@ -143,6 +146,7 @@ def collect():
             obs.append({
                 "day": d.isoformat(), "ticker": tk, "insider": comp[tk]["insider"], "inst": comp[tk]["inst"],
                 "opp": extra[d][tk]["opp"] if tk in extra[d] else False, "ceo": extra[d][tk]["ceo"] if tk in extra[d] else False,
+                "stake": round(extra[d][tk]["stake"], 4) if tk in extra[d] else 0.0, "price": c[i - 1],
                 "parts": flags.get("parts", {}), "above200": flags.get("sma200") == "buy",
                 "mom": c[i - 22] / c[i - 253] - 1, "rev": c[i - 1] / c[i - 22] - 1, "vol": st.pstdev(rets),
                 "r1": c[i + bt.H1] / c[i] - 1, "r1_spy": spy["closes"][si + bt.H1] / spy["closes"][si] - 1,

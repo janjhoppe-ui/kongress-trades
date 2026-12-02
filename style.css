@@ -571,3 +571,17 @@ table.bheat td, table.bheat th { white-space: nowrap; }
   .oi-sum .tile { padding: 10px 14px; }
   .oi-sum .tile .v { font-size: 1.375rem; }
 }
+/* live model portfolios */
+.paper-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.paper-card { padding: 14px 16px; min-width: 0; }
+.paper-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.paper-head .name { font-weight: 650; letter-spacing: -.015em; }
+.paper-tot { text-align: right; }
+.paper-tot span { display: block; font-size: 1.5rem; font-weight: 700; letter-spacing: -.02em; }
+.paper-tot small { color: var(--label-2); font-size: .75rem; }
+.paper-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.paper-list li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 8px; font-size: .8125rem; align-items: baseline; }
+.paper-list .tk { font-weight: 650; }
+.paper-list .nm { color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.split-note { background: color-mix(in srgb, var(--blue) 9%, var(--card)); margin-top: 10px; }
+@media (max-width: 760px) { .paper-grid { grid-template-columns: minmax(0, 1fr); } }

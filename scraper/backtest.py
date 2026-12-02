@@ -93,7 +93,8 @@ def insider_history(first_q="2024q4"):
                     continue
                 rows.append({"ticker": (s.get("ISSUERTRADINGSYMBOL") or "").strip().upper(), "issuer": s.get("ISSUERNAME", ""),
                              "owner": " · ".join(o.get("RPTOWNERNAME", "") for o in own), "role": ", ".join(sorted(roles)),
-                             "date": date, "filed": filed, "value": value, "price": px})
+                             "date": date, "filed": filed, "value": value, "price": px, "shares": sh,
+                             "owned_after": float(r.get("SHRS_OWND_FOLWNG_TRANS") or 0)})
                 n += 1
         log(f"Form 345 {q}: {n} purchases")
     # add the daily Form 4 data of the live site for the current quarter

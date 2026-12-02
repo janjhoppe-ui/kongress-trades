@@ -202,7 +202,7 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     trump: () => getJSON("data/trump.json").then(initTrump),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; })])
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper)])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
@@ -1011,6 +1011,18 @@
     $("heatBox").innerHTML = `<div class="card table-card"><table class="heat"><thead><tr><th></th>${groups.map((g) => `<th>${g}</th>`).join("")}</tr></thead>
       <tbody>${rows.map(([name, v]) => `<tr><th scope="row">${esc(name)}</th>${groups.map((g) => cell(v[g])).join("")}</tr>`).join("")}</tbody></table></div>
       <p class="footnote">Netto Kaufanteil je Branche, also Käufe minus Verkäufe geteilt durch das gesamte Volumen. Grün heißt, es wird überwiegend gekauft, rot heißt, es wird überwiegend verkauft. Je kräftiger die Farbe, desto eindeutiger und größer das Volumen. Kongress zählt Meldungen der letzten 90 Tage nach Mitte der Betragsspanne, Insider die Käufe und ungeplanten Verkäufe der letzten 60 Tage, Investoren die Veränderungen im letzten 13F Quartal ohne JPMorgan und Renaissance.</p>`;
+  }
+
+  function renderPaper(d) {
+    if (!d || !d.strategies) { $("paperBox").innerHTML = `<p class="empty">Die Musterdepots starten beim nächsten täglichen Lauf.</p>`; return; }
+    const cards = Object.entries(d.strategies).map(([k, s]) => {
+      const c = s.current || { picks: [] };
+      const months = (s.history || []).length + 1;
+      return `<div class="card paper-card"><div class="paper-head"><div><div class="name">${esc(s.name)}</div><div class="meta">${months} ${months === 1 ? "Monat" : "Monate"} · aktuell gekauft am ${fmtDate(c.opened)}</div></div>
+        <div class="paper-tot"><span class="${cls(s.total - s.spy_total)}">${pct(s.total)}</span><small>S&amp;P 500 ${pct(s.spy_total)}</small></div></div>
+        <ol class="paper-list">${c.picks.map((p) => { const r = p.last / p.entry - 1; return `<li><span class="tk">${esc(p.ticker)}</span><span class="nm">${esc(p.name || "")}</span><span class="${cls(r)}">${pct(r)}</span></li>`; }).join("")}</ol></div>`;
+    }).join("");
+    $("paperBox").innerHTML = `<p class="footnote" style="margin-top:0">Seit ${fmtDate(d.start)} laufen zwei Depots mit festen Regeln mit, die nachträglich nicht mehr angepasst werden. Jeden Monatsanfang werden zehn Aktien zum Schlusskurs gekauft und zum nächsten Monatsanfang wieder verkauft. Das erste Depot folgt dem aktuellen Modell dieser Seite, das zweite nur den Neukäufen und Aufstockungen der großen Investoren laut 13F. So zeigt sich mit echten zukünftigen Kursen, ob die Signale etwas taugen. Nach wenigen Monaten sagen die Zahlen noch wenig aus.</p><div class="paper-grid">${cards}</div>`;
   }
   function initSignals(d, sec, shorts) {
     S.sig = d; S.sectors = sec || S.sectors; S.shorts = shorts || S.shorts;
