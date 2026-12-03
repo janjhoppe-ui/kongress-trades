@@ -84,7 +84,7 @@ def events(variant, fund, rows):
             continue  # already held
         px = q["closes"][i - 1]
         f = fundamentals.at(fund.get(tk), filed)
-        cap = f["shares"] * px if f and f.get("shares") else nasdaq_cap(tk)
+        cap = f["shares"] * px if f and f.get("shares") else None
         if cap is None or px < 2 or not any(not r["routine"] for r in rs):
             continue
         if variant in ("A", "B") and not 1e8 <= cap < 2e9:
