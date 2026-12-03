@@ -1158,13 +1158,31 @@
     const fallback = () => { const t = document.createElement("textarea"); t.value = text; t.style.position = "fixed"; t.style.opacity = "0"; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); done(); } catch (_) { b.textContent = text; } t.remove(); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
   }, true);
+  function paperPill(tk) {
+    const g = (S.pmGrades || {})[tk];
+    if (!g) return "";
+    return g.fit ? ` <span class="pill add">Paper Modell ✓</span>` : ` <span class="pill same">Paper ✗ ${esc(g.grade)}</span>`;
+  }
+  function paperEv(g) {
+    const e = g.size_ev;
+    return e ? `Insiderkäufe in Firmen dieser Größe (${esc(g.size_group)}) lagen in der Ereignisstudie seit 2015 nach 3 Monaten im Mittel ${pct(e.excess)} über dem S&amp;P 500, der Median lag bei ${pct(e.median)} und ${nf0.format(e.beat * 100)} % der Fälle schlugen den Index.` : "";
+  }
+  function paperSummary(buys) {
+    const G = S.pmGrades || {};
+    const gs = buys.map((b) => G[b.ticker]).filter(Boolean);
+    if (!gs.length) return "";
+    const fit = buys.filter((b) => G[b.ticker] && G[b.ticker].fit), no = buys.filter((b) => G[b.ticker] && !G[b.ticker].fit);
+    const by = {};
+    no.forEach((b) => { (by[G[b.ticker].grade] = by[G[b.ticker].grade] || []).push(b.ticker); });
+    return `<div class="card note-card"><p><b>Neu bewertet mit dem Paper Modell.</b> ${fit.length} von ${gs.length} Kandidaten erfüllen dessen Regeln, also einen eigenen Insiderkauf ab 100 Tsd. $ in den letzten 3 Monaten bei einem Börsenwert zwischen 100 Mio. und 2 Mrd. $${fit.length ? ` (${fit.map((b) => esc(b.ticker)).join(", ")})` : ""}. ${Object.entries(by).map(([k, v]) => `${esc(k)} für das Modell sind ${v.map(esc).join(", ")}.`).join(" ")} Bei großen Werten fanden weder die Literatur noch der eigene Test einen Vorteil durch Insiderkäufe, das Punktesystem bewertet sie trotzdem hoch.</p></div>`;
+  }
   function sigRow(p, i) {
     const comps = COMP.filter(([k]) => p.components[k]).map(([k, n]) => `${n} ${p.components[k] > 0 ? "+" : "−"}${nf0.format(Math.abs(p.components[k]))}`).join(" · ");
     const w = Math.max(4, Math.min(100, (Math.abs(p.score) / 60) * 100));
     return `<li${p.contra ? ' class="contra-li"' : ""}><button type="button" class="row sig-row" data-signal="${esc(p.ticker)}">
       <span class="rank">${i + 1}</span>
       <span class="avatar co" aria-hidden="true">${esc(p.ticker.slice(0, 4))}</span>
-      <span class="stack"><span class="name">${esc(p.name)} <span class="pill ${RATING_CLS[p.rating] || "same"}">${esc(p.rating)}</span>${p.short && p.short.dtc >= 8 ? ' <span class="pill cut">Short</span>' : ""}${p.contra ? ' <span class="pill contra">Gegen den Markt</span>' : ""}</span>
+      <span class="stack"><span class="name">${esc(p.name)} <span class="pill ${RATING_CLS[p.rating] || "same"}">${esc(p.rating)}</span>${p.short && p.short.dtc >= 8 ? ' <span class="pill cut">Short</span>' : ""}${p.contra ? ' <span class="pill contra">Gegen den Markt</span>' : ""}${paperPill(p.ticker)}</span>
         <span class="meta">${esc(comps)}</span>
         ${companyLine(p.ticker)}
         <span class="meta sig-reason">${esc(p.reasons[0] || "")}</span></span>
@@ -1192,6 +1210,7 @@
   function renderPaperModel(d) {
     const box = $("pmBox");
     if (!box) return;
+    S.pmGrades = (d && d.grades) || {};
     if (!d || !d.variants) { box.innerHTML = `<p class="empty">Das Paper Modell wird gerade berechnet.</p>`; return; }
     const A = d.variants[0], g = A.periods.gesamt;
     // chart: model against S&P 500 and Russell 2000, log scale
@@ -1238,6 +1257,7 @@
     subtitles.empfehlungen = updatedText(d.updated, " · automatische Auswertung");
     $("sigMarket").innerHTML = `<p>${esc(d.market ? d.market.text : "Keine Marktdaten vorhanden.")}</p>`;
     $("sigBuyHead").textContent = `${d.buys.length} Kaufkandidaten`;
+    $("sigPaper").innerHTML = paperSummary(d.buys);
     $("sigBuys").innerHTML = d.buys.length ? d.buys.map(sigRow).join("") : `<li class="empty">Derzeit erreicht keine Aktie genug Punkte.</li>`;
     $("sigContra").innerHTML = (d.contra || []).length ? d.contra.map((p, i) => sigRow({ ...p, rating: p.rating || (p.eligible ? "Beobachten" : "Unter 200 Tage Linie") }, i)).join("") : `<li class="empty">Derzeit kaufen keine Insider gegen einen schwachen Sektor.</li>`;
     $("sigWarn").innerHTML = d.warnings.length ? d.warnings.map(sigRow).join("") : `<li class="empty">Derzeit keine auffälligen Verkaufssignale.</li>`;
@@ -1596,6 +1616,7 @@
         <div class="metric"><div class="k">Seit dem Signal</div><div class="v ${cls(p.since_signal)}">${pct(p.since_signal)}</div><div class="s">${p.first_signal ? "bekannt seit " + fmtDate(p.first_signal) : "–"}</div></div></div>
         ${p.short ? `<div class="card note-card ${p.short.dtc >= 8 ? "warn" : ""}"><p><b>Leerverkäufe laut FINRA:</b> ${nf0.format(p.short.short)} Aktien sind leerverkauft. Bei durchschnittlichem Handelsvolumen bräuchte es ${nf1.format(p.short.dtc)} Tage, um alle Positionen einzudecken${p.short.change ? `, zur Vorperiode ${pct(p.short.change)}` : ""}. ${p.short.dtc >= 8 ? "Das ist viel und zeigt, dass Profis auf fallende Kurse setzen." : "Das ist unauffällig."}</p></div>` : ""}
         ${p.contra ? `<div class="card note-card contra-note"><p><b>Insider kaufen gegen den Markt.</b> Der Sektor ${esc(p.sector_etf || p.sector || "")} lief im letzten Monat ${pct(Math.abs(p.sector_rel1m), false)} schlechter als der S&amp;P 500, trotzdem haben Insider dieser Firma gekauft.</p></div>` : ""}
+        ${(() => { const g = (S.pmGrades || {})[tk]; return g ? `<div class="card note-card ${g.fit ? "" : "warn"}"><p><b>Paper Modell, ${esc(g.grade)}.</b> ${esc(g.why)}${g.cap ? ` Börsenwert etwa ${money(g.cap)}.` : ""} ${paperEv(g)}${g.fit && g.days_left != null ? ` Im Musterdepot des Modells ist die Position seit dem Einstieg ${pct(g.ret)} gelaufen und wird noch ${nf0.format(g.days_left)} Handelstage gehalten.` : ""}</p></div>` : ""; })()}
         ${companyCard(tk, p.name)}
         <h3 class="section-head">Punkte nach Quelle</h3><div class="card comps">${bars}</div>
         ${p.tech ? `<h3 class="section-head">Technische Analyse</h3><div class="tech-grid">

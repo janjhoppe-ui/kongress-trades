@@ -84,7 +84,7 @@ def events(variant, fund, rows):
             continue  # already held
         px = q["closes"][i - 1]
         f = fundamentals.at(fund.get(tk), filed)
-        cap = f["shares"] * px if f and f.get("shares") else None
+        cap = f["shares"] * px if f and f.get("shares") else nasdaq_cap(tk)
         if cap is None or px < 2 or not any(not r["routine"] for r in rs):
             continue
         if variant in ("A", "B") and not 1e8 <= cap < 2e9:
@@ -180,7 +180,7 @@ def live():
             continue
         f = fundamentals.at(fund.get(tk), dt.date.today().isoformat())
         px = q["closes"][-1]
-        cap = f["shares"] * px if f and f.get("shares") else None
+        cap = f["shares"] * px if f and f.get("shares") else nasdaq_cap(tk)
         if cap is None or not 1e8 <= cap < 2e9 or px < 2:
             continue
         ceo = any(re.search(r"\b(CEO|CFO|Chief Executive|Chief Financial)\b", r.get("role") or "", re.I) for r in rs)
@@ -238,7 +238,89 @@ def main():
               f"MDD {g['gesamt']['max_dd']:+.2f} | vs IWM Ø/Monat {g['gesamt']['IWM']['excess_m']:+.4f} t {g['gesamt']['IWM']['t']} | "
               + " ".join(f"{p} {g[p]['cagr']:+.3f}/{g[p]['IWM']['cagr']:+.3f}" for p, _, _ in PERIODS[1:] if g[p]), file=sys.stderr)
     res["live"] = live()
+    res["grades"] = grade_buys(res["live"])
     (DATA / "paper_model.json").write_text(json.dumps(res, ensure_ascii=False, separators=(",", ":")))
+
+
+def nasdaq_cap(tk):
+    """Market value from Nasdaq for companies missing in the SEC frames cache (often several share
+    classes, which the frames do not add up). One slow request per company."""
+    from calendar_week import S
+    try:
+        r = S.get(f"https://api.nasdaq.com/api/quote/{tk.replace('.', '/')}/summary", params={"assetclass": "stocks"}, timeout=20)
+        v = (((r.json().get("data") or {}).get("summaryData") or {}).get("MarketCap") or {}).get("value", "")
+        time.sleep(1.5)
+        return float(v.replace(",", "")) if v.replace(",", "").replace(".", "").isdigit() else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+SIZE_EV = [(3e8, "Unter 300 Mio. $ Börsenwert"), (2e9, "300 Mio. bis 2 Mrd. $"), (1e10, "2 bis 10 Mrd. $"), (float("inf"), "Über 10 Mrd. $")]
+HIGH_EV = [(-0.5, "Über 50 % unter dem Jahreshoch"), (-0.3, "30 bis 50 % unter dem Jahreshoch"), (-0.1, "10 bis 30 % unter dem Jahreshoch"), (1, "Bis 10 % unter dem Jahreshoch")]
+
+
+def grade_buys(live_list):
+    """Grades the buy candidates of data/signals.json with the rules of the paper model. No new price
+    requests: price from signals.json, shares from the fundamentals cache, 52 week high from the price
+    cache where it exists. Expected values are the event study of newer_test.json (3 months after the
+    filing, against the S&P 500)."""
+    sig = json.loads((DATA / "signals.json").read_text())
+    ins = json.loads((DATA / "insiders.json").read_text())["trades"]
+    ev = {}
+    nt = DATA / "newer_test.json"
+    if nt.exists():
+        ev = {g["name"]: g.get("fast_3 Monate") for g in json.loads(nt.read_text())["insider"]}
+    fund = fundamentals.load() if fundamentals.OUT.exists() else {}
+    live_by = {x["ticker"]: x for x in live_list}
+    today = dt.date.today()
+    cut = (today - dt.timedelta(days=95)).isoformat()
+    out = {}
+    for b in sig.get("buys", []):
+        tk, px = b["ticker"], b.get("price")
+        rs = [t for t in ins if t.get("ticker") == tk and t.get("type", "Kauf") == "Kauf" and not t.get("planned")]
+        big = [t for t in rs if t["value"] >= 1e5 and t["filed"] >= cut]
+        f = fundamentals.at(fund.get(tk), today.isoformat())
+        cap = f["shares"] * px if f and f.get("shares") and px else (nasdaq_cap(tk) if big else None)
+        if tk in live_by:
+            cap = live_by[tk]["cap"]
+        high = None
+        pc = PRICES / f"{tk}.json"
+        if pc.exists():
+            q = json.loads(pc.read_text())
+            if q["dates"] and q["dates"][-1] >= (today - dt.timedelta(days=10)).isoformat() and px:
+                high = px / max(q["closes"][-252:] + [px]) - 1
+        g = {"cap": round(cap) if cap else None, "high": round(high, 3) if high is not None else None,
+             "value": round(sum(t["value"] for t in big)), "people": len({t["owner"] for t in big})}
+        if big and cap and 1e8 <= cap < 2e9 and px and px >= 2:
+            ceo = any(re.search(r"\b(CEO|CFO|Chief Executive|Chief Financial)\b", t.get("role") or "", re.I) for t in big)
+            strict = ceo or g["people"] >= 2
+            g.update(fit=True, strict=strict)
+            if tk in live_by:
+                g.update(days_left=live_by[tk]["days_left"], ret=live_by[tk]["ret"])
+            g["grade"] = "Paper Signal streng" if strict else "Paper Signal"
+            g["why"] = ("Insiderkäufe über " + (f"{g['value'] / 1e6:.1f}".replace(".", ",") + " Mio. $" if g["value"] >= 1e6 else f"{round(g['value'] / 1e3)} Tsd. $") + " in den letzten 3 Monaten bei einem Börsenwert im Bereich, in dem die Studien und der Test den Effekt finden"
+                        + (". Dazu kauft ein CEO oder CFO oder mehrere Insider gleichzeitig." if strict else "."))
+        else:
+            g.update(fit=False, strict=False)
+            if not rs:
+                g["grade"], g["why"] = "Kein Insiderkauf", "Das Signal stammt nicht aus Insiderkäufen, für diese Quelle gibt es in den Studien keinen belastbaren Effekt."
+            elif not big:
+                g["grade"], g["why"] = "Insiderkauf zu klein oder zu alt", "Es gibt keinen eigenen Kauf eines Insiders ab 100 Tsd. $ in den letzten 3 Monaten. Kleine Käufe tragen in den Studien kaum Information."
+            elif cap is None:
+                g["grade"], g["why"] = "Börsenwert unbekannt", "Für diese Firma fehlt die Aktienzahl in den SEC Daten, deshalb lässt sich die Regel nicht prüfen."
+            elif cap >= 2e9:
+                g["grade"], g["why"] = "Zu groß", "Der Börsenwert liegt über 2 Mrd. $. Dort brachten Insiderkäufe im Test im Mittel nichts mehr, wie auch Lakonishok und Lee 2001 zeigen."
+            else:
+                g["grade"], g["why"] = "Zu klein", "Der Börsenwert liegt unter 100 Mio. $ oder der Kurs unter 2 $. Solche Werte sind kaum handelbar und wurden aus dem Modell ausgeschlossen."
+        if cap:
+            name = next(n for lim, n in SIZE_EV if cap < lim)
+            g["size_group"], g["size_ev"] = name, ev.get(name)
+        if high is not None:
+            name = next(n for lim, n in HIGH_EV if high < lim)
+            g["high_group"], g["high_ev"] = name, ev.get(name)
+        out[tk] = g
+    print(f"grades: {sum(g['fit'] for g in out.values())} of {len(out)} candidates fit the paper model", file=sys.stderr)
+    return out
 
 
 def refresh_live():
@@ -247,9 +329,16 @@ def refresh_live():
         return
     res = json.loads(p.read_text())
     res["live"] = live()
+    res["grades"] = grade_buys(res["live"])
     res["live_updated"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     p.write_text(json.dumps(res, ensure_ascii=False, separators=(",", ":")))
 
 
 if __name__ == "__main__":
-    refresh_live() if "--live" in sys.argv else main()
+    if "--grade" in sys.argv:  # only the grades, from the stored live list, without price requests
+        p = DATA / "paper_model.json"
+        res = json.loads(p.read_text())
+        res["grades"] = grade_buys(res.get("live", []))
+        p.write_text(json.dumps(res, ensure_ascii=False, separators=(",", ":")))
+    else:
+        refresh_live() if "--live" in sys.argv else main()
