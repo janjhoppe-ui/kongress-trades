@@ -203,7 +203,7 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
     krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json")]).then(([m, ind, bt]) => { S.btcInd = ind; S.btcBt = bt; initKrypto(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; }), getJSON("data/paper_test.json").then((v) => { S.paper = v; }), getJSON("data/newer_test.json").then((v) => { S.newer = v; })])
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; }), getJSON("data/paper_test.json").then((v) => { S.paper = v; }), getJSON("data/newer_test.json").then((v) => { S.newer = v; }), getJSON("data/paper_model.json").then(renderPaperModel)])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
@@ -1189,6 +1189,36 @@
       <p class="footnote">Netto Kaufanteil je Branche, also Käufe minus Verkäufe geteilt durch das gesamte Volumen. Grün heißt, es wird überwiegend gekauft, rot heißt, es wird überwiegend verkauft. Je kräftiger die Farbe, desto eindeutiger und größer das Volumen. Kongress zählt Meldungen der letzten 90 Tage nach Mitte der Betragsspanne, Insider die Käufe und ungeplanten Verkäufe der letzten 60 Tage, Investoren die Veränderungen im letzten 13F Quartal ohne JPMorgan und Renaissance.</p>`;
   }
 
+  function renderPaperModel(d) {
+    const box = $("pmBox");
+    if (!box) return;
+    if (!d || !d.variants) { box.innerHTML = `<p class="empty">Das Paper Modell wird gerade berechnet.</p>`; return; }
+    const A = d.variants[0], g = A.periods.gesamt;
+    // chart: model against S&P 500 and Russell 2000, log scale
+    const series = [[A.curve, "var(--blue)", A.name], [d.bench_curve.SPY, "var(--label-2)", "S&P 500"], [d.bench_curve.IWM, "var(--red-dot)", "Russell 2000"]];
+    const W = 600, Hh = 220, L = 6, R = 6, T = 10, B = 22;
+    const all = series.flatMap((x) => x[0].map((p) => Math.log(p[1])));
+    const lo = Math.min(...all), hi = Math.max(...all), n = A.curve.length;
+    const sx = (i, len) => L + (W - L - R) * i / (len - 1), sy = (v) => T + (Hh - T - B) * (1 - (Math.log(v) - lo) / (hi - lo));
+    const path = (c) => c.map((p, i) => `${i ? "L" : "M"}${sx(i, c.length).toFixed(1)},${sy(p[1]).toFixed(1)}`).join("");
+    const yrs = [...new Set(A.curve.map((p) => p[0].slice(0, 4)))].filter((y, i) => i % 2 === 0);
+    let grid = yrs.map((y) => { const i = A.curve.findIndex((p) => p[0].slice(0, 4) === y); return `<line x1="${sx(i, n)}" x2="${sx(i, n)}" y1="${T}" y2="${Hh - B}" stroke="var(--sep)"/><text x="${sx(i, n) + 3}" y="${Hh - 6}" font-size="11" fill="var(--label-2)">${y}</text>`; }).join("");
+    const chart = `<svg viewBox="0 0 ${W} ${Hh}" class="pm-chart" role="img" aria-label="Wertentwicklung Paper Modell gegenüber S&amp;P 500 und Russell 2000">${grid}${series.map(([c, col]) => `<path d="${path(c)}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>`).join("")}</svg>
+      <div class="pm-legend">${series.map(([c, col, name]) => `<span><i style="background:${col}"></i>${esc(name)} ${pct(c[c.length - 1][1] - 1)}</span>`).join("")}</div>`;
+    const P = ["2015 bis 2018", "2019 bis 2021", "2022 bis 2024", "seit 2025"];
+    const prow = (x) => `<tr${x.key === "A" ? ' class="bt-sel"' : ""}><th scope="row">${esc(x.name)}<span class="bt-sub">${nf0.format(x.trades)} Käufe · Ø ${nf0.format(x.avg_open)} Positionen</span></th>
+      <td class="${cls(x.periods.gesamt.cagr - x.periods.gesamt.IWM.cagr)}">${pct(x.periods.gesamt.cagr)}<span class="bt-sub">t ${nf1.format(x.periods.gesamt.IWM.t)} gg. Russell</span></td>
+      ${P.map((p) => { const y = x.periods[p]; return y ? `<td class="${cls(y.cagr - y.IWM.cagr)}">${pct(y.cagr)}<span class="bt-sub">Russell ${pct(y.IWM.cagr)}</span></td>` : "<td>–</td>"; }).join("")}<td class="down">${pct(x.periods.gesamt.max_dd)}</td></tr>`;
+    const live = (d.live || []);
+    const lrow = (x) => `<li class="trow"><div class="top"><span class="tk">${esc(x.ticker)}</span>${x.strict ? `<span class="pill add">streng</span>` : ""}<span class="asset wrap2">${esc(x.name)}</span>${x.ret != null ? `<span class="amt ${cls(x.ret)}">${pct(x.ret)}</span>` : `<span class="amt">neu</span>`}</div>
+      <div class="sub">${x.people} ${x.people === 1 ? "Insider" : "Insider"} für ${money(x.value)}${x.ceo ? " inkl. CEO oder CFO" : ""} · gemeldet ${fmtDate(x.filed)} · Börsenwert ${money(x.cap)} · ${x.entry ? `noch ${x.days_left} Handelstage` : "Kauf zum nächsten Schlusskurs"}</div></li>`;
+    box.innerHTML = `<div class="card note-card"><p><b>Ein neues Modell, das nur auf Aussagen aus Studien beruht.</b> Es kauft jeden Insiderkauf ab 100.000 $ in Firmen mit 100 Mio. bis 2 Mrd. $ Börsenwert am Tag nach der Meldung, alle mit gleichem Gewicht, und hält jede Aktie drei Monate. Die Regeln standen vor dem Test fest. Seit ${fmtDate(d.start)} kam es nach Kosten auf ${pct(g.cagr)} pro Jahr, der S&amp;P 500 auf ${pct(g.SPY.cagr)} und der Russell 2000 der kleineren Firmen auf ${pct(g.IWM.cagr)}. Der größte zwischenzeitliche Verlust lag bei ${pct(g.max_dd)}.</p></div>
+      <div class="card chart-card" style="margin-top:10px;padding:12px 12px 8px">${chart}</div>
+      <div class="card table-card" style="margin-top:10px"><table class="bt btc-bt"><thead><tr><th>Variante</th><th>pro Jahr gesamt</th>${P.map((p) => `<th>${p}</th>`).join("")}<th>größter Verlust</th></tr></thead><tbody>${d.variants.map(prow).join("")}</tbody></table></div>
+      <p class="footnote">Je Kauf ${pct(A.trade_avg)} im Schnitt und ${pct(A.trade_median)} im Median nach drei Monaten, ${nf0.format(A.trade_hit * 100)} % der Käufe im Plus. Kosten 0,25 % je Kauf und Verkauf. Firmen, die nach einer Pleite von der Börse verschwunden sind, fehlen bei Yahoo meist, das schönt das Ergebnis. Die Gegenprobe mit großen Firmen zeigt, ob der Vorsprung wirklich aus der Größe kommt. ${d.variants.map((x) => `${esc(x.name)}: ${esc(x.rule)}`).join(" ")}</p>
+      <h3 class="section-head">Aktuelle Positionen nach den Regeln (${live.length})</h3>
+      ${live.length ? `<ol class="list trades">${live.map(lrow).join("")}</ol>` : `<p class="empty">Gerade keine offenen Positionen.</p>`}`;
+  }
   function renderPaper(d) {
     if (!d || !d.strategies) { $("paperBox").innerHTML = `<p class="empty">Die Musterdepots starten beim nächsten täglichen Lauf.</p>`; return; }
     const cards = Object.entries(d.strategies).map(([k, s]) => {

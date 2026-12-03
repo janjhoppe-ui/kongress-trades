@@ -55,6 +55,9 @@ jobs:
       - name: Nachrichten und Themen
         run: python scraper/news.py
         continue-on-error: true
+      - name: Paper Modell aktuelle Positionen
+        run: python scraper/paper_model.py --live
+        continue-on-error: true
       - name: Tagesrückblick
         run: python scraper/recap.py
         continue-on-error: true

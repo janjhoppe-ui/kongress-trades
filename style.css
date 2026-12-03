@@ -684,3 +684,8 @@ html, body { overscroll-behavior-x: none; }
 .cal-name .tk { font-weight: 700; color: var(--blue); }
 
 .bt .bt-group { text-align: left; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: var(--label-2); padding-top: 14px; }
+
+/* paper model */
+.pm-chart { width: 100%; height: auto; display: block; }
+.pm-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .8125rem; color: var(--label-2); margin-top: 6px; }
+.pm-legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
