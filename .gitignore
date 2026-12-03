@@ -11,3 +11,4 @@ data/cache/prices/
 data/cache/etf/
 data/cache/insider_rows.json
 data/cache/insider_sales.json
+data/cache/lsx/
