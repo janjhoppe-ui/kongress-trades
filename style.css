@@ -682,3 +682,5 @@ html, body { overscroll-behavior-x: none; }
 .cal-main .sub { font-size: .8125rem; line-height: 1.35; color: var(--label-2); margin-top: 2px; }
 .cal-nums b { color: var(--label); font-weight: 600; }
 .cal-name .tk { font-weight: 700; color: var(--blue); }
+
+.bt .bt-group { text-align: left; font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .02em; color: var(--label-2); padding-top: 14px; }
