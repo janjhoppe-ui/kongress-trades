@@ -50,6 +50,7 @@ COST = 0.0025
 VARIANTS = {
     "A": ("Paper Modell", "Alle Insiderkäufe ab 100.000 $ in Firmen mit 100 Mio. bis 2 Mrd. $ Börsenwert, opportunistische Insider, Kauf am Tag nach der Meldung, 3 Monate halten."),
     "B": ("Paper Modell streng", "Wie das Paper Modell, zusätzlich muss ein CEO oder CFO kaufen oder mehrere Insider gleichzeitig."),
+    "D": ("Paper Modell mit Momentum", "Wie das Paper Modell, aber nur Käufe, nach denen der Kurs im Monat vor der Meldung um mehr als 10 % gestiegen war (Zhao 2026, im Test mit den Daten dieser Seite bestätigt)."),
     "C": ("Gegenprobe große Firmen", "Dieselben Regeln für Firmen ab 2 Mrd. $ Börsenwert, bei denen die Studien keinen Vorteil erwarten."),
 }
 BENCH = {"SPY": "S&P 500", "IWM": "Russell 2000", "RSP": "S&P 500 gleich gewichtet"}
@@ -87,11 +88,13 @@ def events(variant, fund, rows):
         cap = f["shares"] * px if f and f.get("shares") else None
         if cap is None or px < 2 or not any(not r["routine"] for r in rs):
             continue
-        if variant in ("A", "B") and not 1e8 <= cap < 2e9:
+        if variant in ("A", "B", "D") and not 1e8 <= cap < 2e9:
             continue
         if variant == "C" and cap < 2e9:
             continue
         if variant == "B" and not (any(r["ceo"] for r in rs) or len({r["owner"] for r in rs}) >= 2):
+            continue
+        if variant == "D" and not (i >= 22 and q["closes"][i - 1] / q["closes"][i - 22] - 1 > 0.10):
             continue
         j = min(i + HOLD, len(q["dates"]) - 1)
         held_until[tk] = q["dates"][j]
@@ -185,9 +188,11 @@ def live():
             continue
         ceo = any(re.search(r"\b(CEO|CFO|Chief Executive|Chief Financial)\b", r.get("role") or "", re.I) for r in rs)
         people = len({r["owner"] for r in rs})
+        k = idx_on(q, first)  # close of the filing day against the close a month earlier
+        mom = q["closes"][k] / q["closes"][k - 21] - 1 if k is not None and k >= 21 else None
         out.append({"ticker": tk, "name": rs[0]["issuer"], "filed": first, "entry": entry, "entry_price": px_in, "price": px,
                     "ret": round(px / px_in - 1, 4) if px_in else None, "days_left": HOLD - held, "cap": round(cap), "value": round(sum(r["value"] for r in rs)),
-                    "people": people, "ceo": ceo, "strict": ceo or people >= 2, "roles": ", ".join(sorted({r["role"] for r in rs if r.get("role")}))[:80]})
+                    "people": people, "ceo": ceo, "strict": ceo or people >= 2, "mom": round(mom, 4) if mom is not None else None, "momentum": bool(mom is not None and mom > 0.10), "roles": ", ".join(sorted({r["role"] for r in rs if r.get("role")}))[:80]})
         time.sleep(0.3)
     out.sort(key=lambda x: x["filed"], reverse=True)
     print(f"live: {len(out)} positions", file=sys.stderr)
@@ -295,11 +300,15 @@ def grade_buys(live_list):
             ceo = any(re.search(r"\b(CEO|CFO|Chief Executive|Chief Financial)\b", t.get("role") or "", re.I) for t in big)
             strict = ceo or g["people"] >= 2
             g.update(fit=True, strict=strict)
-            if tk in live_by:
-                g.update(days_left=live_by[tk]["days_left"], ret=live_by[tk]["ret"])
             g["grade"] = "Paper Signal streng" if strict else "Paper Signal"
+            g["momentum"] = False
+            if tk in live_by:
+                g.update(days_left=live_by[tk]["days_left"], ret=live_by[tk]["ret"], mom=live_by[tk].get("mom"), momentum=live_by[tk].get("momentum", False))
+                if g["momentum"]:
+                    g["grade"] = "Paper Signal mit Momentum"
             g["why"] = ("Insiderkäufe über " + (f"{g['value'] / 1e6:.1f}".replace(".", ",") + " Mio. $" if g["value"] >= 1e6 else f"{round(g['value'] / 1e3)} Tsd. $") + " in den letzten 3 Monaten bei einem Börsenwert im Bereich, in dem die Studien und der Test den Effekt finden"
-                        + (". Dazu kauft ein CEO oder CFO oder mehrere Insider gleichzeitig." if strict else "."))
+                        + (". Dazu kauft ein CEO oder CFO oder mehrere Insider gleichzeitig." if strict else ".")
+                        + (f" Außerdem stieg der Kurs im Monat vor der Meldung um {g['mom'] * 100:.0f} %. Käufe nach einem solchen Anstieg liefen im Test deutlich besser.".replace(".0f", "") if g["momentum"] else ""))
         else:
             g.update(fit=False, strict=False)
             if not rs:
