@@ -203,7 +203,7 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
     krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json")]).then(([m, ind, bt]) => { S.btcInd = ind; S.btcBt = bt; initKrypto(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; }), getJSON("data/paper_test.json").then((v) => { S.paper = v; }), getJSON("data/newer_test.json").then((v) => { S.newer = v; }), getJSON("data/paper_model.json").then(renderPaperModel), getJSON("data/leverage_test.json").then((v) => { S.lev = v; }), getJSON("data/short_test.json").then((v) => { S.shortT = v; }), getJSON("data/extension_test.json").then((v) => { S.ext = v; })])
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; }), getJSON("data/paper_test.json").then((v) => { S.paper = v; }), getJSON("data/newer_test.json").then((v) => { S.newer = v; }), getJSON("data/paper_model.json").then(renderPaperModel), getJSON("data/leverage_test.json").then((v) => { S.lev = v; }), getJSON("data/short_test.json").then((v) => { S.shortT = v; }), getJSON("data/extension_test.json").then((v) => { S.ext = v; }), getJSON("data/tr_momentum.json").then(renderTrm)])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
@@ -1207,6 +1207,28 @@
       <p class="footnote">Netto Kaufanteil je Branche, also Käufe minus Verkäufe geteilt durch das gesamte Volumen. Grün heißt, es wird überwiegend gekauft, rot heißt, es wird überwiegend verkauft. Je kräftiger die Farbe, desto eindeutiger und größer das Volumen. Kongress zählt Meldungen der letzten 90 Tage nach Mitte der Betragsspanne, Insider die Käufe und ungeplanten Verkäufe der letzten 60 Tage, Investoren die Veränderungen im letzten 13F Quartal ohne JPMorgan und Renaissance.</p>`;
   }
 
+  function renderTrm(d) {
+    const box = $("trmBox");
+    if (!box) return;
+    if (!d || !d.nav) { box.innerHTML = `<p class="empty">Das Depot startet beim nächsten täglichen Lauf.</p>`; return; }
+    const nav = d.nav[d.nav.length - 1][1] - 1, b = d.bench || {};
+    const done = d.closed || [], open = d.positions || [];
+    const hit = done.length ? done.filter((x) => x.ret > 0).length / done.length : null;
+    const row = (x, closed) => `<li class="trow"><div class="top"><span class="tk">${esc(x.ticker)}</span>${x.start_stock ? `<span class="pill same">Startbestand</span>` : ""}<span class="asset">${esc(x.name)}</span></div>
+      <div class="right"><div class="tret ${cls(x.ret)}">${pct(x.ret || 0)}</div><div class="amt">${closed ? `verkauft ${fmtDate(x.exit)}` : `noch ${nf0.format(x.days_left ?? 0)} Tage`}</div></div>
+      <div class="sub">gekauft ${fmtDate(x.entry)} zu ${price(x.entry_price)}${x.mom != null ? ` · Kurs im Monat vor der Meldung ${pct(x.mom)}` : ""}</div></li>`;
+    box.innerHTML = `<p class="footnote" style="margin-top:0">Seit ${fmtDate(d.start)} läuft dieses Depot ohne echtes Geld mit festen Regeln mit. Gekauft werden nur Signale des Paper Modells mit Momentum, also Insiderkäufe ab 100 Tsd. $ in Firmen mit 100 Mio. bis 2 Mrd. $ Börsenwert, nach denen der Kurs im Monat vor der Meldung um mehr als 10 % gestiegen war, und nur, wenn die Aktie über Trade Republic handelbar ist. Kauf zum Schlusskurs am Tag nach der Meldung, Verkauf nach 3 Monaten, gleiche Gewichte und 0,25 % Kosten je Kauf und Verkauf. Signale, die beim Start schon liefen, wurden zum letzten Schlusskurs übernommen.</p>
+      <div class="metrics">
+        <div class="metric"><div class="k">Depot</div><div class="v ${cls(nav)}">${pct(nav)}</div><div class="s">seit ${fmtDate(d.start)}</div></div>
+        <div class="metric"><div class="k">Russell 2000</div><div class="v ${cls((b.IWM || {}).ret)}">${pct((b.IWM || {}).ret || 0)}</div><div class="s">gleicher Zeitraum</div></div>
+        <div class="metric"><div class="k">S&amp;P 500</div><div class="v ${cls((b.SPY || {}).ret)}">${pct((b.SPY || {}).ret || 0)}</div><div class="s">gleicher Zeitraum</div></div>
+        <div class="metric"><div class="k">Positionen</div><div class="v">${open.length}</div><div class="s">${done.length} verkauft${hit != null ? `, ${nf0.format(hit * 100)} % im Plus` : ""}</div></div></div>
+      <h3 class="section-head">Offene Positionen</h3>
+      <ol class="list trades">${open.length ? open.map((x) => row(x, false)).join("") : `<li class="empty">Derzeit keine offene Position.</li>`}</ol>
+      ${done.length ? `<h3 class="section-head">Verkauft</h3><ol class="list trades">${done.slice().reverse().map((x) => row(x, true)).join("")}</ol>` : ""}
+      ${(d.skipped || []).length ? `<p class="footnote">Nicht bei Trade Republic handelbar und deshalb ausgelassen sind derzeit ${d.skipped.map((x) => esc(x.ticker)).join(", ")}. Als handelbar gilt eine Aktie, wenn sie seit dem Start an der LS Exchange gehandelt wurde, über die Trade Republic handelt.</p>` : ""}
+      <p class="footnote">Nach wenigen Wochen sagt das Ergebnis noch nichts aus. Im Backtest hielt diese Regel im Schnitt nur etwa 5 Aktien gleichzeitig, einzelne Kursbewegungen entscheiden also viel. Stand ${fmtDate((d.updated || "").slice(0, 10))}.</p>`;
+  }
   function renderPaperModel(d) {
     const box = $("pmBox");
     if (!box) return;

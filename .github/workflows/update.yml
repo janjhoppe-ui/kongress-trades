@@ -26,6 +26,12 @@ jobs:
           cache: pip
           cache-dependency-path: scraper/requirements.txt
       - run: pip install -r scraper/requirements.txt
+      - name: Liste der LS Exchange aus dem Cache
+        uses: actions/cache@v4
+        with:
+          path: data/cache/lsx
+          key: lsx-${{ github.run_id }}
+          restore-keys: lsx-
       - name: Kongress Meldungen
         run: python scraper/fetch.py
       - name: Rendite der Kongress Trades
@@ -57,6 +63,9 @@ jobs:
         continue-on-error: true
       - name: Paper Modell aktuelle Positionen
         run: python scraper/paper_model.py --live
+        continue-on-error: true
+      - name: Momentum Trade Republic
+        run: python scraper/tr_momentum.py
         continue-on-error: true
       - name: Tagesrückblick
         run: python scraper/recap.py
