@@ -101,4 +101,4 @@ def technicals(xs):
     r3m = price / xs[-64] - 1 if len(xs) > 64 else None
     return {"price": price, "sma200": s200, "sma50": s50, "above_200": price > s200,
             "golden": s50 is not None and s50 > s200, "r3m": r3m,
-            "rsi": rsi(xs), "macd": macd(xs), "pnf": pnf(xs[-260:])}
+            "rsi": rsi(xs), "macd": macd(xs), "pnf": pnf(xs[-260:]), "from_high": price / max(xs[-252:]) - 1}

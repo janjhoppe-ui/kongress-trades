@@ -5,11 +5,12 @@
   "congress": 0,
   "sma200": 3,
   "rsi": 1,
-  "macd": 0,
-  "pnf": 0,
+  "macd": 1,
+  "pnf": 1,
   "extreme": 0,
   "news": 1.0,
-  "require_above_200": true
+  "require_above_200": true,
+  "high": 1
  },
  "calibrated": "2026-12-01T07:55:29+00:00",
  "train": [
@@ -19,5 +20,6 @@
  "test": [
   "2026-01-01",
   "2026-10-01"
- ]
+ ],
+ "note": "pnf, macd und high am 2026-12-03 nach scraper/tech_test.py gesetzt (Test über 2015 bis 2026 statt 10 Monate Kalibrierung)."
 }

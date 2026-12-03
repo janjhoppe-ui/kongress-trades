@@ -13,7 +13,7 @@ CONVICTION = {  # investor key -> weight; index-like and quant books are left ou
     "thirdpoint": 0.9, "himalaya": 1.0, "scion": 0.8, "bridgewater": 0.4,
 }
 DEFAULT_WEIGHTS = {"insider": 1.0, "inst": 1.0, "congress": 1.0, "sma200": 1.0, "rsi": 1.0, "macd": 1.0,
-                   "pnf": 1.0, "extreme": 1.0, "news": 1.0, "require_above_200": False}
+                   "pnf": 1.0, "extreme": 1.0, "high": 1.0, "news": 1.0, "require_above_200": False}
 _wfile = Path(__file__).resolve().parent.parent / "data" / "model_weights.json"
 WEIGHTS = {**DEFAULT_WEIGHTS, **(json.loads(_wfile.read_text()).get("weights", {}) if _wfile.exists() else {})}
 LIMITS = {"insider": (0, 40), "inst": (-15, 30), "congress": (-15, 20), "tech": (-12, 12), "news": (-6, 4)}
@@ -120,7 +120,10 @@ def tech_points(t, w=None):
     w = w or WEIGHTS
     if not t:
         return 0, [], {"parts": {}}
-    parts, reasons, flags = {"sma200": 0, "rsi": 0, "macd": 0, "pnf": 0, "extreme": 0}, [], {}
+    # Points revised on 2026-12-03 after scraper/tech_test.py: RSI zones gave no edge (above 70 was even
+    # better, not worse), MACD only a weak one, the 40 % rise penalty was contradicted, Point and Figure,
+    # the 200 day line and nearness to the 52 week high (George & Hwang 2004) were confirmed.
+    parts, reasons, flags = {"sma200": 0, "rsi": 0, "macd": 0, "pnf": 0, "extreme": 0, "high": 0}, [], {}
     dist = t["price"] / t["sma200"] - 1
     if t["above_200"]:
         parts["sma200"] = 3 + (1 if t["golden"] else 0)
@@ -132,25 +135,23 @@ def tech_points(t, w=None):
     r = t.get("rsi")
     if r is not None:
         if r < 30:
-            parts["rsi"] = 2
-            reasons.append((0.3, f"RSI bei {r:.0f}: Die Aktie gilt als überverkauft, das spricht für eine Gegenbewegung."))
-            flags["rsi"] = "buy"
+            reasons.append((0.05, f"RSI bei {r:.0f}: Die Aktie gilt als überverkauft. Im Test brachte das nach Insiderkäufen keinen Vorteil, deshalb gibt es dafür keine Punkte mehr."))
+            flags["rsi"] = "neutral"
         elif r > 70:
-            parts["rsi"] = -2
-            reasons.append((-0.3, f"RSI bei {r:.0f}: Die Aktie gilt als überkauft, kurzfristig droht ein Rücksetzer."))
-            flags["rsi"] = "sell"
+            reasons.append((0.05, f"RSI bei {r:.0f}: Die Aktie gilt als überkauft. Im Test liefen solche Käufe sogar besser, deshalb gibt es dafür keinen Abzug mehr."))
+            flags["rsi"] = "neutral"
         else:
             reasons.append((0.05, f"RSI bei {r:.0f}: neutral."))
             flags["rsi"] = "neutral"
     m = t.get("macd")
     if m:
         if m["hist"] > 0:
-            parts["macd"] = 2
-            reasons.append((0.3, "MACD: Die MACD Linie liegt über der Signallinie, das Momentum ist positiv."))
+            parts["macd"] = 1
+            reasons.append((0.15, "MACD: Die MACD Linie liegt über der Signallinie, das Momentum ist positiv."))
             flags["macd"] = "buy"
         else:
-            parts["macd"] = -2
-            reasons.append((-0.3, "MACD: Die MACD Linie liegt unter der Signallinie, das Momentum ist negativ."))
+            parts["macd"] = -1
+            reasons.append((-0.15, "MACD: Die MACD Linie liegt unter der Signallinie, das Momentum ist negativ."))
             flags["macd"] = "sell"
     p = t.get("pnf")
     if p and p["signal"]:
@@ -163,10 +164,11 @@ def tech_points(t, w=None):
             reasons.append((-0.5, f"Point and Figure: {'Frisches ' if fresh else ''}Verkaufssignal (Double Bottom Breakdown), die aktuelle Säule ist eine {p['current']} Säule."))
         flags["pnf"] = p["signal"]
     r3m = t.get("r3m")
-    if r3m is not None and r3m > 0.4:
-        parts["extreme"] = -2
-        reasons.append((-0.2, f"Die Aktie ist in drei Monaten schon um {apct(r3m)} gestiegen, ein Teil des Signals ist womöglich eingepreist."))
-    elif r3m is not None and r3m < -0.3:
+    fh = t.get("from_high")
+    if fh is not None and fh >= -0.1:
+        parts["high"] = 2
+        reasons.append((0.3, f"Der Kurs liegt nur {apct(-fh)} unter dem Jahreshoch. Nach George und Hwang 2004 laufen solche Aktien besser, im Test nach Insiderkäufen ebenfalls."))
+    if r3m is not None and r3m < -0.3:
         parts["extreme"] = -2
         reasons.append((-0.2, f"Die Aktie hat in drei Monaten {apct(r3m)} verloren, der Abwärtstrend ist noch nicht gebrochen."))
     flags["parts"] = parts

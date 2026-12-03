@@ -51,6 +51,7 @@ VARIANTS = {
     "A": ("Paper Modell", "Alle Insiderkäufe ab 100.000 $ in Firmen mit 100 Mio. bis 2 Mrd. $ Börsenwert, opportunistische Insider, Kauf am Tag nach der Meldung, 3 Monate halten."),
     "B": ("Paper Modell streng", "Wie das Paper Modell, zusätzlich muss ein CEO oder CFO kaufen oder mehrere Insider gleichzeitig."),
     "D": ("Paper Modell mit Momentum", "Wie das Paper Modell, aber nur Käufe, nach denen der Kurs im Monat vor der Meldung um mehr als 10 % gestiegen war (Zhao 2026, im Test mit den Daten dieser Seite bestätigt)."),
+    "E": ("Paper Modell technisch", "Wie das Paper Modell, aber nur Käufe mit einem Point and Figure Kaufsignal und einem Kurs über der 200 Tage Linie am Meldetag. Beide Regeln bestanden einzeln den Test der technischen Methoden, die Kombination wurde danach gewählt."),
     "C": ("Gegenprobe große Firmen", "Dieselben Regeln für Firmen ab 2 Mrd. $ Börsenwert, bei denen die Studien keinen Vorteil erwarten."),
 }
 BENCH = {"SPY": "S&P 500", "IWM": "Russell 2000", "RSP": "S&P 500 gleich gewichtet"}
@@ -88,7 +89,7 @@ def events(variant, fund, rows):
         cap = f["shares"] * px if f and f.get("shares") else None
         if cap is None or px < 2 or not any(not r["routine"] for r in rs):
             continue
-        if variant in ("A", "B", "D") and not 1e8 <= cap < 2e9:
+        if variant in ("A", "B", "D", "E") and not 1e8 <= cap < 2e9:
             continue
         if variant == "C" and cap < 2e9:
             continue
@@ -96,11 +97,22 @@ def events(variant, fund, rows):
             continue
         if variant == "D" and not (i >= 22 and q["closes"][i - 1] / q["closes"][i - 22] - 1 > 0.10):
             continue
+        if variant == "E" and not tech_ok(q["closes"][max(0, i - 400):i]):
+            continue
         j = min(i + HOLD, len(q["dates"]) - 1)
         held_until[tk] = q["dates"][j]
         out.append({"ticker": tk, "filed": filed, "entry": q["dates"][i], "exit": q["dates"][j], "i": i, "j": j, "cap": cap,
                     "ret": q["closes"][j] / q["closes"][i] - 1})
     return out
+
+
+def tech_ok(xs):
+    """Point and Figure buy signal and close above the 200 day line, from the closes up to the filing day."""
+    import ta  # noqa: E402
+    if len(xs) < 200:
+        return False
+    t = ta.technicals(xs)
+    return bool(t and t["above_200"] and (t["pnf"] or {}).get("signal") == "buy")
 
 
 def portfolio(evs, days):
@@ -166,7 +178,7 @@ def live():
     out = []
     for tk, rs in sorted(by.items()):
         first = min(r["filed"] for r in rs)
-        q = signals.quote(tk.replace(".", "-"), rng="6mo")
+        q = signals.quote(tk.replace(".", "-"), rng="2y")
         if not q:
             continue
         i = idx_on(q, first)
@@ -192,7 +204,7 @@ def live():
         mom = q["closes"][k] / q["closes"][k - 21] - 1 if k is not None and k >= 21 else None
         out.append({"ticker": tk, "name": rs[0]["issuer"], "filed": first, "entry": entry, "entry_price": px_in, "price": px,
                     "ret": round(px / px_in - 1, 4) if px_in else None, "days_left": HOLD - held, "cap": round(cap), "value": round(sum(r["value"] for r in rs)),
-                    "people": people, "ceo": ceo, "strict": ceo or people >= 2, "mom": round(mom, 4) if mom is not None else None, "momentum": bool(mom is not None and mom > 0.10), "roles": ", ".join(sorted({r["role"] for r in rs if r.get("role")}))[:80]})
+                    "people": people, "ceo": ceo, "strict": ceo or people >= 2, "mom": round(mom, 4) if mom is not None else None, "momentum": bool(mom is not None and mom > 0.10), "technical": tech_ok(q["closes"][max(0, k - 399):k + 1]) if k is not None else False, "roles": ", ".join(sorted({r["role"] for r in rs if r.get("role")}))[:80]})
         time.sleep(0.3)
     out.sort(key=lambda x: x["filed"], reverse=True)
     print(f"live: {len(out)} positions", file=sys.stderr)
@@ -303,12 +315,13 @@ def grade_buys(live_list):
             g["grade"] = "Paper Signal streng" if strict else "Paper Signal"
             g["momentum"] = False
             if tk in live_by:
-                g.update(days_left=live_by[tk]["days_left"], ret=live_by[tk]["ret"], mom=live_by[tk].get("mom"), momentum=live_by[tk].get("momentum", False))
+                g.update(days_left=live_by[tk]["days_left"], ret=live_by[tk]["ret"], mom=live_by[tk].get("mom"), momentum=live_by[tk].get("momentum", False), technical=live_by[tk].get("technical", False))
                 if g["momentum"]:
                     g["grade"] = "Paper Signal mit Momentum"
             g["why"] = ("Insiderkäufe über " + (f"{g['value'] / 1e6:.1f}".replace(".", ",") + " Mio. $" if g["value"] >= 1e6 else f"{round(g['value'] / 1e3)} Tsd. $") + " in den letzten 3 Monaten bei einem Börsenwert im Bereich, in dem die Studien und der Test den Effekt finden"
                         + (". Dazu kauft ein CEO oder CFO oder mehrere Insider gleichzeitig." if strict else ".")
-                        + (f" Außerdem stieg der Kurs im Monat vor der Meldung um {g['mom'] * 100:.0f} %. Käufe nach einem solchen Anstieg liefen im Test deutlich besser.".replace(".0f", "") if g["momentum"] else ""))
+                        + (f" Außerdem stieg der Kurs im Monat vor der Meldung um {g['mom'] * 100:.0f} %. Käufe nach einem solchen Anstieg liefen im Test deutlich besser.".replace(".0f", "") if g["momentum"] else "")
+                        + (" Am Meldetag lag der Kurs über der 200 Tage Linie mit einem Point and Figure Kaufsignal, auch das lief im Test besser." if g.get("technical") else ""))
         else:
             g.update(fit=False, strict=False)
             if not rs:
