@@ -109,7 +109,7 @@ def part_a():
 
 def part_b():
     t = json.loads((DATA / "trades.json").read_text())["trades"]
-    buys = [x for x in t if x.get("ticker") and x["type"] == "Kauf" and x.get("asset_type") in ("ST", None, "")]
+    buys = [x for x in t if x.get("ticker") and x["type"] == "Kauf" and x.get("asset_type") in ("ST", "Stock", None, "")]
     prices = prices_for(sorted({x["ticker"] for x in buys} | {"SPY"}))
     spy = prices["SPY"]
     H = {"1 Monat": 21, "3 Monate": 63, "6 Monate": 126, "12 Monate": 252}
@@ -130,6 +130,7 @@ def part_b():
                 r[f"{base}_{h}"] = (q["closes"][i + k] / q["closes"][i] - 1) - (spy["closes"][s + k] / spy["closes"][s] - 1) if ok else None
         rows.append(r)
     groups = [("Alle Käufe", lambda r: True), ("Käufe ab 15.001 $", lambda r: r["amount"] >= 15001), ("Käufe ab 50.001 $", lambda r: r["amount"] >= 50001),
+              ("ab 15.001 $, Käufe 2025", lambda r: r["amount"] >= 15001 and r["date"][:4] == "2025"), ("ab 15.001 $, Käufe 2026", lambda r: r["amount"] >= 15001 and r["date"][:4] == "2026"),
               ("Senat", lambda r: r["chamber"] == "Senate"), ("Repräsentantenhaus", lambda r: r["chamber"] == "House"),
               ("Demokraten", lambda r: r["party"] == "Democrat"), ("Republikaner", lambda r: r["party"] == "Republican")]
     out = []
@@ -145,9 +146,9 @@ def part_b():
                                              "se": round(st.stdev(v) / len(v) ** .5, 4), "beat": round(sum(e > 0 for e in v) / len(v), 3)}
         out.append(g)
         a, b = g["h"].get("trade_12 Monate"), g["h"].get("filed_12 Monate")
-        print(f"{name:20} n {len(xs):5} | 12 M ab Handel {a and a['excess']:+.4f} | ab Meldung {b and b['excess']:+.4f} | 1 M ab Handel {g['h'].get('trade_1 Monat', {}).get('excess')} ab Meldung {g['h'].get('filed_1 Monat', {}).get('excess')}", file=sys.stderr)
+        print(name, len(xs), {k: (v["excess"], v["se"], v["n"]) for k, v in g["h"].items()}, file=sys.stderr)
     lags = [r["lag"] for r in rows if r["lag"] is not None and r["lag"] >= 0]
-    meta = {"purchases": len(buys), "priced": len(rows), "lag_median": st.median(lags) if lags else None, "first": min(x["date"] for x in buys)}
+    meta = {"purchases": len(buys), "priced": len(rows), "lag_median": st.median(lags) if lags else None, "first": sorted(x["date"] for x in buys)[len(buys) // 100]}  # ignore a few very old late filings
     return out, meta
 
 
