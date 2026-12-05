@@ -2,18 +2,40 @@ name: Daten aktualisieren
 
 on:
   schedule:
-    - cron: "17 6 * * *"   # täglich um 06:17 UTC
+    # GitHub starts scheduled runs late or not at all, so there are four start times.
+    # The check job below lets only the first successful run of a day do the work.
+    - cron: "17 4 * * *"
+    - cron: "17 7 * * *"
+    - cron: "17 10 * * *"
+    - cron: "17 13 * * *"
   workflow_dispatch: {}
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: update-data
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.c.outputs.run }}
+    steps:
+      - id: c
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          today=$(date -u +%F)
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/update.yml/runs?status=success&created=${today}&per_page=20" --jq '.total_count')
+          echo "Erfolgreiche Läufe heute: $n"
+          if [ "$n" -gt 0 ]; then echo "run=false" >> "$GITHUB_OUTPUT"; else echo "run=true" >> "$GITHUB_OUTPUT"; fi
   update:
+    needs: check
+    if: needs.check.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
