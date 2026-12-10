@@ -363,7 +363,8 @@
       if (sig !== photos.map(p => p.id).join() || firstLoad) { photos = j.photos; render(); }
     } catch (e) { /* offline, später erneut */ }
   }
-  load(); setInterval(load, 12000);
+  load(); setInterval(() => { if (!document.hidden) load(); }, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   let rt; const rerender = () => { clearTimeout(rt); rt = setTimeout(render, 120); };
   addEventListener('resize', rerender);
   new ResizeObserver(rerender).observe(hdr);
