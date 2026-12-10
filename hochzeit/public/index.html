@@ -3,152 +3,186 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a0f1c">
 <title>Ceren &amp; Tahir · Just Married</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Cinzel:wght@400;600&family=Great+Vibes&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Great+Vibes&display=swap" rel="stylesheet">
 <style>
   :root {
     --gold: #e8c98a;
-    --rose: #d6486a;
     --ink: #1a0f1c;
+    --ease: cubic-bezier(.32, .72, 0, 1);
+    --ui: system-ui, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; min-height: 100%; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
   body {
-    font-family: 'Cinzel', Georgia, serif;
-    color: #fff;
-    background: radial-gradient(ellipse at 50% 0%, #3a1830 0%, #1a0f1c 55%, #0b060d 100%) fixed;
-    overflow-x: hidden;
+    font-family: var(--ui); color: #fff; line-height: 1.4;
+    background: radial-gradient(ellipse at 50% 0%, #3a1830 0%, #1a0f1c 55%, #0b060d 100%);
+  }
+  button { font: inherit; color: inherit; }
+
+  /* Material: Glas */
+  .glass {
+    background: rgba(34, 18, 38, .55);
+    backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid rgba(255,255,255,.14); border-top-color: rgba(255,255,255,.3);
+    box-shadow: 0 10px 40px rgba(0,0,0,.35);
   }
 
-  /* Hintergrund mit Herz und Namen */
-  .bg {
-    position: fixed; inset: 0; z-index: 0; pointer-events: none;
-    display: grid; place-items: center;
-  }
+  /* Hintergrund: Herz mit Namen */
+  .bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; display: grid; place-items: center; }
   .heart-wrap {
-    position: relative;
-    width: min(92vw, 88vh);
-    aspect-ratio: 100 / 90;
+    position: relative; width: min(92vw, 88vh); aspect-ratio: 100 / 90;
     filter: drop-shadow(0 0 40px rgba(214, 72, 106, .45));
+    transform: translate3d(calc(var(--hx, 0px) + var(--px, 0px)), 0, 0); will-change: transform;
   }
   .heart-wrap svg { width: 100%; height: 100%; display: block; }
-  .heart-text {
-    position: absolute; left: 0; right: 0; top: 32%;
-    text-align: center; padding: 0 14%;
-  }
   .names {
-    font-family: 'Great Vibes', cursive;
-    font-size: clamp(2.2rem, 9vw, 5.6rem);
-    line-height: 1.05; margin-top: .15em;
+    position: absolute; left: 0; right: 0; top: 33%; text-align: center; padding: 0 12%;
+    font-family: 'Great Vibes', cursive; font-weight: 400;
+    font-size: clamp(2.4rem, 9vw, 5.6rem); line-height: 1.05; margin: 0;
     background: linear-gradient(180deg, #fff 20%, var(--gold));
     -webkit-background-clip: text; background-clip: text; color: transparent;
-    text-shadow: 0 0 30px rgba(255, 190, 210, .25);
   }
-  .stars i {
-    position: absolute; width: 3px; height: 3px; border-radius: 50%;
-    background: #fff; opacity: .5; animation: tw 4s ease-in-out infinite;
-  }
+  .stars i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff; opacity: .5; animation: tw 4s ease-in-out infinite; }
   @keyframes tw { 50% { opacity: .05; } }
 
+  /* Kopfbereich */
   header {
-    position: relative; z-index: 2; text-align: center;
-    padding: calc(env(safe-area-inset-top) + 22px) 16px 4px;
+    position: fixed; z-index: 3; left: 0; right: 0; top: 0; text-align: center;
+    padding: calc(env(safe-area-inset-top) + 14px) 16px 8px;
   }
   .just {
-    font-family: 'Great Vibes', cursive;
-    font-size: clamp(2.6rem, 10vw, 5rem);
-    color: var(--gold);
+    font-family: 'Great Vibes', cursive; font-weight: 400; margin: 0; line-height: 1.05;
+    font-size: clamp(2.5rem, 8vw, 4.2rem); color: var(--gold);
     text-shadow: 0 2px 0 #7a5a22, 0 0 24px rgba(232, 201, 138, .45);
-    margin: 0; font-weight: 400;
   }
+  .sub { font-size: .8rem; letter-spacing: .04em; opacity: .75; margin: 2px 0 0; }
   .dl {
-    font-family: inherit; font-size: .75rem; letter-spacing: .14em; cursor: pointer; margin-top: 10px;
-    color: var(--gold); background: rgba(40,20,40,.6); border: 1px solid rgba(232,201,138,.45);
-    padding: 8px 16px; border-radius: 999px;
+    cursor: pointer; margin-top: 8px; font-size: .8rem; font-weight: 500; letter-spacing: .01em;
+    color: var(--gold); padding: 7px 14px; border-radius: 999px;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(232,201,138,.4);
+    transition: transform 100ms ease-out, background 200ms;
   }
+  .dl:active { transform: scale(.97); }
   .dl[disabled] { opacity: .6; cursor: wait; }
-  .sub { font-size: .8rem; letter-spacing: .3em; opacity: .7; margin: 4px 0 0; }
 
-  main { position: relative; z-index: 1; padding: 10px 0 150px; }
-  #lines { max-width: 1200px; margin: 0 auto; padding: 34vh 12px 0; }
-  .line { position: relative; margin-bottom: 18px; }
-  .line svg.rope { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .adminBtn {
+    position: fixed; z-index: 4; top: calc(env(safe-area-inset-top) + 12px); right: 12px;
+    width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; font-size: 1rem;
+    transition: transform 100ms ease-out;
+  }
+  .adminBtn:active { transform: scale(.94); }
+
+  /* Waagerecht scrollender Bereich */
+  #scroller {
+    position: fixed; z-index: 1; left: 0; right: 0; top: var(--top, 150px); bottom: var(--bottom, 100px);
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain;
+    touch-action: pan-x; scrollbar-width: none; outline: none; cursor: grab;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+            mask-image: linear-gradient(90deg, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
+  }
+  #scroller::-webkit-scrollbar { display: none; }
+  #scroller.grabbing { cursor: grabbing; user-select: none; }
+  #track { position: relative; height: 100%; }
+  .rope { position: absolute; left: 0; overflow: visible; pointer-events: none; }
   .rope path { fill: none; stroke: #c9b79a; stroke-width: 2.5; stroke-linecap: round; filter: drop-shadow(0 2px 2px rgba(0,0,0,.5)); }
-  .rope path.hl { stroke: #efe3cc; stroke-width: 1; transform: translateY(-1px); filter: none; opacity: .6; }
+  .rope path.hl { stroke: #efe3cc; stroke-width: 1; transform: translateY(-1px); filter: none; opacity: .55; }
 
   .polaroid {
-    position: absolute; background: #fbf8f1; padding: 10px 10px 0;
+    position: absolute; background: #fbf8f1; padding: 9px 9px 0; cursor: pointer;
     box-shadow: 0 10px 24px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.4);
-    transform-origin: 50% 0; cursor: zoom-in; border: 0;
-    transform: rotate(var(--r));
+    transform-origin: 50% 0; transform: rotate(var(--r)); outline: none;
     animation: sway var(--d) ease-in-out var(--delay) infinite alternate;
   }
-  .polaroid.fresh { animation: drop 1.1s cubic-bezier(.2,1.4,.4,1) both, sway var(--d) ease-in-out 1.1s infinite alternate; }
-  @keyframes sway { from { transform: rotate(calc(var(--r) - 1.6deg)); } to { transform: rotate(calc(var(--r) + 1.6deg)); } }
+  .polaroid:focus-visible { box-shadow: 0 0 0 3px var(--gold), 0 10px 24px rgba(0,0,0,.55); }
+  .polaroid.fresh { animation: drop 1s var(--ease) both, sway var(--d) ease-in-out 1s infinite alternate; }
+  @keyframes sway { from { transform: rotate(calc(var(--r) - 1.5deg)); } to { transform: rotate(calc(var(--r) + 1.5deg)); } }
   @keyframes drop { from { transform: translateY(-60px) rotate(calc(var(--r) - 14deg)); opacity: 0; } to { transform: rotate(var(--r)); opacity: 1; } }
-  .polaroid .ph {
-    display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #2a2a2a;
-    box-shadow: inset 0 0 0 1px rgba(0,0,0,.15);
-  }
+  .polaroid .ph { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #2a2a2a; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); -webkit-user-drag: none; user-select: none; }
   .polaroid .cap {
-    font-family: 'Caveat', cursive; font-weight: 700; color: #2c2430;
-    text-align: center; height: 44px; display: grid; place-items: center;
-    font-size: 1.35rem; line-height: 1; padding: 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    font-family: 'Caveat', cursive; font-weight: 700; color: #2c2430; text-align: center; height: 36px;
+    display: grid; place-items: center; font-size: 1.25rem; line-height: 1; padding: 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   }
-  .pin {
-    position: absolute; top: -14px; left: 50%; width: 14px; height: 34px; margin-left: -7px;
-    background: linear-gradient(90deg, #c79656, #e7bf86 45%, #b27f43);
-    border-radius: 3px 3px 5px 5px; box-shadow: 0 2px 4px rgba(0,0,0,.5);
+  .pin { position: absolute; top: -14px; left: 50%; width: 13px; height: 32px; margin-left: -6px; border-radius: 3px 3px 5px 5px;
+    background: linear-gradient(90deg, #c79656, #e7bf86 45%, #b27f43); box-shadow: 0 2px 4px rgba(0,0,0,.5); }
+  .pin::after { content: ""; position: absolute; left: 50%; top: 5px; width: 2px; height: 15px; margin-left: -1px; background: rgba(60,35,10,.45); }
+  .x {
+    display: none; position: absolute; top: -10px; right: -10px; width: 30px; height: 30px; border-radius: 50%; z-index: 2;
+    border: 2px solid #fff; background: #d6304f; color: #fff; font-size: 1.1rem; line-height: 1; cursor: pointer;
+    box-shadow: 0 3px 8px rgba(0,0,0,.5);
   }
-  .pin::after { content: ""; position: absolute; left: 50%; top: 5px; width: 2px; height: 16px; margin-left: -1px; background: rgba(60,35,10,.45); }
+  body.admin .x { display: block; }
+  .x:active { transform: scale(.92); }
 
-  .empty { text-align: center; opacity: .8; padding: 30px 20px; font-size: 1rem; letter-spacing: .12em; }
+  .empty { position: absolute; font-size: .9rem; letter-spacing: .04em; opacity: .85; text-align: center; }
 
-  /* Bedienung */
+  /* Bedienleiste */
   .dock {
-    position: fixed; z-index: 5; left: 0; right: 0; bottom: 0;
-    padding: 14px 14px calc(env(safe-area-inset-bottom) + 14px);
-    display: flex; gap: 10px; justify-content: center;
-    background: linear-gradient(0deg, rgba(11,6,13,.95), rgba(11,6,13,0));
+    position: fixed; z-index: 5; left: 50%; transform: translateX(-50%);
+    bottom: calc(env(safe-area-inset-bottom) + 14px);
+    display: flex; gap: 8px; padding: 8px; border-radius: 999px; max-width: calc(100vw - 20px);
   }
   .btn {
-    font-family: inherit; font-size: .95rem; letter-spacing: .08em; cursor: pointer;
-    border: 1px solid rgba(232,201,138,.6); color: #fff; background: rgba(40,20,40,.75);
-    padding: 14px 20px; border-radius: 999px; backdrop-filter: blur(6px);
+    font-size: .95rem; font-weight: 600; cursor: pointer; white-space: nowrap;
+    border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.1);
+    padding: 13px 20px; border-radius: 999px; transition: transform 100ms ease-out, background 200ms;
   }
-  .btn.primary { background: linear-gradient(180deg, #e0587a, #b8324f); border-color: #ff9db4; box-shadow: 0 6px 22px rgba(214,72,106,.5); }
-  @media (max-width: 520px) { .btn { padding: 13px 14px; font-size: .8rem; letter-spacing: .03em; white-space: nowrap; } }
   .btn:active { transform: scale(.97); }
+  .btn.primary { background: linear-gradient(180deg, #e8607f, #bb3453); border-color: rgba(255,157,180,.7); box-shadow: 0 4px 16px rgba(214,72,106,.45); }
   .btn[disabled] { opacity: .6; cursor: wait; }
 
-  .modal {
-    position: fixed; inset: 0; z-index: 10; display: none; place-items: center;
-    background: rgba(8,4,10,.86); padding: 16px; overflow: auto;
-  }
-  .modal.open { display: grid; }
-  .sheet { width: min(420px, 100%); text-align: center; }
-  .sheet video, .sheet .pv { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; background: #000; display: block; }
-  .sheet .polaroid { position: relative; transform: rotate(-2deg); animation: none; margin: 0 auto 18px; width: min(320px, 90%); cursor: default; }
+  /* Fenster */
+  .modal { position: fixed; inset: 0; z-index: 10; display: none; place-items: center; padding: 16px; overflow: auto;
+    background: rgba(8,4,10,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  .modal.open { display: grid; animation: fade .25s ease-out; }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  .sheet { width: min(400px, 100%); text-align: center; padding: 22px; border-radius: 28px; animation: pop .45s var(--ease); }
+  @keyframes pop { from { opacity: 0; transform: translateY(18px) scale(.95); } to { opacity: 1; transform: none; } }
+  .sheet h2 { margin: 0 0 14px; font-size: 1.15rem; font-weight: 650; letter-spacing: -.01em; }
+  .sheet video { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 16px; background: #000; display: block; }
+  .sheet .polaroid { position: relative; transform: rotate(-2deg); animation: none; margin: 0 auto 18px; width: min(290px, 90%); cursor: default; }
   .sheet input {
-    width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(232,201,138,.5);
-    background: rgba(255,255,255,.08); color: #fff; font: inherit; margin-bottom: 14px; text-align: center;
+    width: 100%; padding: 13px 14px; border-radius: 14px; border: 1px solid rgba(255,255,255,.2);
+    background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: 1rem; margin-bottom: 4px; text-align: center; outline: none;
   }
+  .sheet input:focus { border-color: var(--gold); }
   .sheet .row { display: flex; gap: 10px; justify-content: center; margin-top: 14px; }
   .msg { min-height: 1.3em; font-size: .85rem; color: #ffb3c4; margin-top: 8px; }
 
-  #zoom img { max-width: min(92vw, 760px); max-height: 80vh; border: 12px solid #fbf8f1; border-bottom-width: 56px; box-shadow: 0 20px 60px rgba(0,0,0,.7); }
-  #zoom p { font-family: 'Caveat', cursive; font-size: 1.8rem; margin: -42px 0 0; color: #2c2430; position: relative; height: 42px; }
-  #zoom .z { display: inline-block; cursor: zoom-out; }
+  #zoom { background: rgba(8,4,10,.78); }
+  .zf { background: #fbf8f1; padding: 12px 12px 0; box-shadow: 0 24px 70px rgba(0,0,0,.7); transform-origin: 50% 50%; cursor: zoom-out; }
+  .zf img { display: block; width: min(86vw, calc(100dvh - 190px), 640px); aspect-ratio: 1; object-fit: cover; }
+  .zcap { height: 58px; display: grid; place-items: center; font-family: 'Caveat', cursive; font-weight: 700; font-size: 1.9rem; color: #2c2430; padding: 0 10px; }
 
-  @media (prefers-reduced-motion: reduce) { .polaroid, .stars i { animation: none !important; } }
+  .toast {
+    position: fixed; z-index: 20; left: 50%; top: calc(env(safe-area-inset-top) + 64px); transform: translate(-50%, -14px);
+    padding: 10px 18px; border-radius: 999px; font-size: .9rem; opacity: 0; pointer-events: none;
+    transition: opacity .3s var(--ease), transform .45s var(--ease);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 520px) {
+    .btn { padding: 12px 15px; font-size: .88rem; }
+    .sub { font-size: .72rem; }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(34,18,38,.96); }
+    .modal { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  }
+  @media (prefers-contrast: more) { .glass { background: #22122a; border-color: #fff; } }
+  @media (prefers-reduced-motion: reduce) {
+    .polaroid, .stars i, .sheet { animation: none !important; }
+    .heart-wrap { transform: none !important; }
+  }
 </style>
 </head>
 <body>
 
 <div class="bg" aria-hidden="true">
-  <div class="heart-wrap">
+  <div class="heart-wrap" id="heart">
     <svg viewBox="0 0 100 90">
       <defs>
         <linearGradient id="hg" x1="0" y1="0" x2="0" y2="1">
@@ -159,33 +193,35 @@
       <path d="M50 86 C8 56 -2 30 13 14 C27 1 44 8 50 23 C56 8 73 1 87 14 C102 30 92 56 50 86 Z"
             fill="url(#hg)" stroke="#e8c98a" stroke-opacity=".8" stroke-width=".6"/>
     </svg>
-    <div class="heart-text">
-      <div class="names">Ceren &amp; Tahir</div>
-    </div>
+    <p class="names">Ceren &amp; Tahir</p>
   </div>
   <div class="stars" id="stars"></div>
 </div>
 
-<header>
+<header id="hdr">
   <h1 class="just">Just Married</h1>
   <p class="sub">Eure Fotos für Ceren und Tahir</p>
   <button class="dl" id="btnDl" type="button">⬇ Alle Fotos herunterladen</button>
 </header>
 
-<main>
-  <div id="lines"></div>
-</main>
+<button class="adminBtn glass" id="btnAdmin" type="button" aria-label="Admin Anmeldung">🔒</button>
 
-<div class="dock">
+<div id="scroller" tabindex="0" aria-label="Fotos an der Wäscheleine, waagerecht scrollbar">
+  <div id="track"></div>
+</div>
+
+<div class="dock glass" id="dock">
   <button class="btn primary" id="btnCam" type="button">📷 Foto aufnehmen</button>
   <button class="btn" id="btnPick" type="button">🖼 Aus Galerie</button>
 </div>
 <input type="file" id="fileCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="filePick" accept="image/*" hidden>
 
+<div class="toast glass" id="toast" role="status"></div>
+
 <!-- Kamera am Computer -->
 <div class="modal" id="camModal">
-  <div class="sheet">
+  <div class="sheet glass">
     <video id="video" playsinline muted></video>
     <div class="row">
       <button class="btn" id="camCancel" type="button">Abbrechen</button>
@@ -196,7 +232,7 @@
 
 <!-- Vorschau und Aufhängen -->
 <div class="modal" id="prevModal">
-  <div class="sheet">
+  <div class="sheet glass">
     <div class="polaroid"><img class="ph" id="pvImg" alt="Vorschau"><div class="cap" id="pvCap"></div></div>
     <input id="capInput" maxlength="40" placeholder="Name oder Spruch (optional)">
     <div class="row">
@@ -207,119 +243,306 @@
   </div>
 </div>
 
+<!-- Admin Anmeldung -->
+<div class="modal" id="admModal">
+  <form class="sheet glass" id="admForm">
+    <h2>Admin Anmeldung</h2>
+    <input id="admPw" type="password" placeholder="Passwort" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <div class="msg" id="admMsg"></div>
+    <div class="row">
+      <button class="btn" id="admCancel" type="button">Abbrechen</button>
+      <button class="btn primary" id="admGo" type="submit">Anmelden</button>
+    </div>
+  </form>
+</div>
+
 <!-- Großansicht -->
-<div class="modal" id="zoom"><div class="z"><img id="zImg" alt=""><p id="zCap"></p></div></div>
+<div class="modal" id="zoom"><div class="zf" id="zf"><img id="zImg" alt=""><div class="zcap" id="zCap"></div></div></div>
 
 <script>
 (() => {
   const $ = s => document.querySelector(s);
-  const linesEl = $('#lines');
+  const sc = $('#scroller'), track = $('#track'), hdr = $('#hdr'), dock = $('#dock');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let photos = [];
   const known = new Set();
   let firstLoad = true;
 
-  // Sterne im Hintergrund
-  const stars = $('#stars');
+  // Sterne
   for (let i = 0; i < 40; i++) {
     const s = document.createElement('i');
-    s.style.left = Math.random() * 100 + '%';
-    s.style.top = Math.random() * 100 + '%';
+    s.style.left = Math.random() * 100 + '%'; s.style.top = Math.random() * 100 + '%';
     s.style.animationDelay = (Math.random() * 4) + 's';
-    stars.appendChild(s);
+    $('#stars').appendChild(s);
   }
 
-  // feste Zufallszahl pro Foto, damit das Layout stabil bleibt
-  function rnd(id, k) {
-    let h = 0; const s = id + k;
-    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-    return (h % 1000) / 1000;
-  }
+  const toastEl = $('#toast'); let toastT;
+  function toast(t) { toastEl.textContent = t; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2200); }
 
+  function rnd(id, k) { let h = 0; const s = id + k; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return (h % 1000) / 1000; }
+
+  // Layout: alles passt in die Höhe, es wird nur nach rechts gescrollt
   function render() {
-    linesEl.textContent = '';
-    const W = linesEl.clientWidth - 24;
-    const cardW = W < 520 ? 138 : W < 900 ? 168 : 190;
-    const cardH = cardW + 34;
-    const per = Math.max(1, Math.floor(W / (cardW + 14)));
-    const sag = W < 520 ? 22 : 34;
-    const lineH = cardH + sag + 40;
-    const chunks = [];
-    for (let i = 0; i < photos.length; i += per) chunks.push(photos.slice(i, i + per));
-    if (!chunks.length) chunks.push([]);
+    const vw = innerWidth, vh = innerHeight;
+    const top = hdr.offsetHeight, bottom = vh - dock.getBoundingClientRect().top + 6;
+    document.documentElement.style.setProperty('--top', top + 'px');
+    document.documentElement.style.setProperty('--bottom', bottom + 'px');
+    const H = vh - top - bottom;
+    const sag = vw < 520 ? 20 : 30;
+    const capH = 36, pad = 9, hang = 34;
+    const minCard = 120;
+    const ropes = Math.max(1, Math.min(3, Math.floor(H / (minCard + capH + pad + sag + hang))));
+    const rowH = H / ropes;
+    const cardW = Math.max(100, Math.min(200, Math.floor(rowH - capH - pad - sag - hang), Math.floor(vw * (vw < 520 ? .42 : .5))));
+    const slot = cardW + 24;
+    const lead = vw < 520 ? vw * .78 : Math.min(vw * .5, 620);
+    $('#heart').style.setProperty('--hx', (lead / 2 - vw / 2).toFixed(1) + 'px');
+    const cols = Math.ceil(photos.length / ropes);
+    const trackW = Math.max(vw, lead + cols * slot + 60);
 
-    chunks.forEach(chunk => {
-      const line = document.createElement('div');
-      line.className = 'line';
-      line.style.height = lineH + 'px';
-      line.style.margin = '0 12px 18px';
-      const ns = 'http://www.w3.org/2000/svg';
+    track.textContent = '';
+    track.style.width = trackW + 'px';
+    const ns = 'http://www.w3.org/2000/svg';
+    const y0 = 10;
+
+    for (let r = 0; r < ropes; r++) {
       const svg = document.createElementNS(ns, 'svg');
       svg.setAttribute('class', 'rope');
-      svg.setAttribute('width', W); svg.setAttribute('height', sag + 12);
-      const d = `M0,6 Q${W / 2},${6 + sag} ${W},6`;
-      ['', 'hl'].forEach(c => {
-        const p = document.createElementNS(ns, 'path');
-        p.setAttribute('d', d); if (c) p.setAttribute('class', c);
-        svg.appendChild(p);
-      });
-      line.appendChild(svg);
-
-      chunk.forEach((ph, i) => {
-        const t = (i + 0.5) / per;
-        const x = W * t;
-        const y = 6 + 2 * sag * t * (1 - t);
-        const slope = 2 * sag * (1 - 2 * t) / W;
-        const ang = Math.atan(slope) * 180 / Math.PI * 0.5 + (rnd(ph.id, 'r') - .5) * 6;
-        const el = document.createElement('button');
-        el.type = 'button';
-        el.className = 'polaroid' + (!firstLoad && !known.has(ph.id) ? ' fresh' : '');
-        el.style.width = cardW + 'px';
-        el.style.left = (x - cardW / 2) + 'px';
-        el.style.top = (y - 4) + 'px';
-        el.style.setProperty('--r', ang.toFixed(2) + 'deg');
-        el.style.setProperty('--d', (3 + rnd(ph.id, 'd') * 2.5).toFixed(2) + 's');
-        el.style.setProperty('--delay', (-rnd(ph.id, 'l') * 4).toFixed(2) + 's');
-        const pin = document.createElement('span'); pin.className = 'pin';
-        const img = document.createElement('img'); img.className = 'ph'; img.loading = 'lazy'; img.alt = ph.caption || 'Hochzeitsfoto'; img.src = ph.url;
-        const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = ph.caption || '';
-        el.append(pin, img, cap);
-        el.addEventListener('click', () => openZoom(ph));
-        line.appendChild(el);
-      });
-
-      if (!photos.length) {
-        const e = document.createElement('div');
-        e.className = 'empty';
-        e.style.paddingTop = '50px';
-        e.textContent = 'Hängt das erste Foto auf';
-        line.appendChild(e);
+      svg.setAttribute('width', trackW); svg.setAttribute('height', sag + 16);
+      svg.style.top = (r * rowH) + 'px';
+      const xs = [0, lead];
+      for (let c = 1; c <= cols; c++) xs.push(lead + c * slot);
+      xs.push(trackW);
+      if (xs[xs.length - 1] <= xs[xs.length - 2]) xs.pop();
+      let d = `M0,${y0}`;
+      for (let i = 1; i < xs.length; i++) {
+        const len = xs[i] - xs[i - 1], mid = (xs[i] + xs[i - 1]) / 2;
+        d += ` Q${mid},${y0 + sag * Math.min(1.5, len / slot)} ${xs[i]},${y0}`;
       }
-      linesEl.appendChild(line);
+      ['', 'hl'].forEach(c => {
+        const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); if (c) p.setAttribute('class', c); svg.appendChild(p);
+      });
+      track.appendChild(svg);
+    }
+
+    photos.forEach((ph, i) => {
+      const r = i % ropes, c = Math.floor(i / ropes);
+      const el = document.createElement('div');
+      el.className = 'polaroid' + (!firstLoad && !known.has(ph.id) ? ' fresh' : '');
+      el.tabIndex = 0; el.setAttribute('role', 'button'); el.setAttribute('aria-label', 'Foto vergrößern' + (ph.caption ? ': ' + ph.caption : ''));
+      el.style.width = cardW + 'px';
+      el.style.left = (lead + c * slot + slot / 2 - cardW / 2) + 'px';
+      el.style.top = (r * rowH + y0 + sag / 2 * Math.min(1, 1) - 6) + 'px';
+      el.style.setProperty('--r', ((rnd(ph.id, 'r') - .5) * 8).toFixed(2) + 'deg');
+      el.style.setProperty('--d', (3 + rnd(ph.id, 'd') * 2.5).toFixed(2) + 's');
+      el.style.setProperty('--delay', (-rnd(ph.id, 'l') * 4).toFixed(2) + 's');
+      const pin = document.createElement('span'); pin.className = 'pin';
+      const img = document.createElement('img'); img.className = 'ph'; img.loading = 'lazy'; img.draggable = false; img.alt = ph.caption || 'Hochzeitsfoto'; img.src = ph.url;
+      const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = ph.caption || '';
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'x'; x.textContent = '×'; x.setAttribute('aria-label', 'Foto löschen');
+      x.addEventListener('click', ev => { ev.stopPropagation(); deletePhoto(ph); });
+      el.append(pin, img, cap, x);
+      el.addEventListener('click', () => openZoom(ph, el));
+      el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openZoom(ph, el); } });
+      track.appendChild(el);
     });
+
+    if (!photos.length) {
+      const e = document.createElement('div'); e.className = 'empty';
+      e.style.left = Math.max(lead, vw * .3) + 'px'; e.style.top = '40px'; e.textContent = 'Hängt das erste Foto auf';
+      track.appendChild(e);
+    }
     photos.forEach(p => known.add(p.id));
     firstLoad = false;
   }
 
   async function load() {
     try {
-      const r = await fetch('/api/photos', { cache: 'no-store' });
-      const j = await r.json();
-      const changed = j.photos.length !== photos.length || (j.photos[0] && photos[0] && j.photos[0].id !== photos[0].id);
-      photos = j.photos;
-      if (changed || firstLoad) render();
+      const j = await (await fetch('/api/photos', { cache: 'no-store' })).json();
+      const sig = j.photos.map(p => p.id).join();
+      if (sig !== photos.map(p => p.id).join() || firstLoad) { photos = j.photos; render(); }
     } catch (e) { /* offline, später erneut */ }
   }
-  load();
-  setInterval(load, 12000);
-  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(render, 200); });
+  load(); setInterval(load, 12000);
+  let rt; const rerender = () => { clearTimeout(rt); rt = setTimeout(render, 120); };
+  addEventListener('resize', rerender);
+  new ResizeObserver(rerender).observe(hdr);
+  if (document.fonts) document.fonts.ready.then(rerender);
 
+  // Mausrad und Ziehen mit Schwung (Touch scrollt von selbst)
+  let raf = 0;
+  sc.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); cancelAnimationFrame(raf); sc.scrollLeft += e.deltaY; }
+  }, { passive: false });
 
-  // Alle Fotos als ZIP herunterladen (ohne Bibliothek, Bilder werden unkomprimiert abgelegt)
+  let drag = null;
+  sc.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    cancelAnimationFrame(raf);
+    drag = { x: e.clientX, left: sc.scrollLeft, moved: false, hist: [] };
+  });
+  sc.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) > 6) { drag.moved = true; sc.setPointerCapture(e.pointerId); sc.classList.add('grabbing'); }
+    if (drag.moved) {
+      sc.scrollLeft = drag.left - dx;
+      drag.hist.push({ t: performance.now(), x: sc.scrollLeft });
+      if (drag.hist.length > 6) drag.hist.shift();
+    }
+  });
+  function endDrag() {
+    if (!drag) return;
+    const d = drag; drag = null; sc.classList.remove('grabbing');
+    if (!d.moved || d.hist.length < 2 || reduce) return;
+    const a = d.hist[0], b = d.hist[d.hist.length - 1];
+    let v = (b.x - a.x) / Math.max(1, b.t - a.t); // px pro ms, Richtung des Scrollens
+    if (performance.now() - b.t > 80) return;
+    let last = performance.now();
+    const step = now => {
+      const dt = now - last; last = now;
+      sc.scrollLeft += v * dt;
+      v *= Math.pow(0.998, dt); // gleiche Abbremsung wie beim nativen Scrollen
+      if (Math.abs(v) > 0.02) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  }
+  sc.addEventListener('pointerup', endDrag);
+  sc.addEventListener('pointercancel', endDrag);
+
+  // Das Herz bewegt sich beim Scrollen minimal mit
+  let pTick = false;
+  sc.addEventListener('scroll', () => {
+    if (reduce || pTick) return; pTick = true;
+    requestAnimationFrame(() => { $('#heart').style.setProperty('--px', (-Math.min(sc.scrollLeft * .04, 50)).toFixed(1) + 'px'); pTick = false; });
+  }, { passive: true });
+
+  // Großansicht, wächst aus dem angetippten Foto und geht denselben Weg zurück
+  const zoom = $('#zoom'), zf = $('#zf');
+  let zSrc = null, zAnim = null, zOpen = false;
+  function flip(from, to, ms, forward) {
+    if (reduce || !from) return null;
+    const dx = (from.left + from.width / 2) - (to.left + to.width / 2);
+    const dy = (from.top + from.height / 2) - (to.top + to.height / 2);
+    const s = from.width / to.width;
+    const a = { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: .6 }, b = { transform: 'none', opacity: 1 };
+    return zf.animate(forward ? [a, b] : [b, a], { duration: ms, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' });
+  }
+  function openZoom(ph, src) {
+    if (zAnim) zAnim.cancel();
+    zSrc = src; zOpen = true;
+    $('#zImg').src = ph.url; $('#zCap').textContent = ph.caption || '';
+    zoom.classList.add('open');
+    zAnim = flip(src.getBoundingClientRect(), zf.getBoundingClientRect(), 480, true);
+  }
+  function closeZoom() {
+    if (!zOpen) return; zOpen = false;
+    if (zAnim) zAnim.cancel();
+    const done = () => { zoom.classList.remove('open'); if (zAnim) zAnim.cancel(); };
+    const from = zSrc && document.body.contains(zSrc) ? zSrc.getBoundingClientRect() : null;
+    zAnim = flip(from, zf.getBoundingClientRect(), 380, false);
+    if (zAnim) zAnim.onfinish = done; else done();
+  }
+  zoom.addEventListener('click', closeZoom);
+  addEventListener('keydown', e => { if (e.key === 'Escape') { closeZoom(); closeAdm(); } });
+
+  // Bild verarbeiten, quadratisch und als JPEG
+  async function toSquareJpeg(source) {
+    let bmp;
+    if (source instanceof Blob && window.createImageBitmap) { try { bmp = await createImageBitmap(source, { imageOrientation: 'from-image' }); } catch {} }
+    if (!bmp) bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(source); });
+    const w = bmp.width, h = bmp.height, side = Math.min(w, h), out = Math.min(1080, side);
+    const c = document.createElement('canvas'); c.width = c.height = out;
+    c.getContext('2d').drawImage(bmp, (w - side) / 2, (h - side) / 2, side, side, 0, 0, out, out);
+    return new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+  }
+
+  // Vorschau und Senden
+  let pending = null, pendingUrl = null;
+  const prev = $('#prevModal');
+  function showPreview(blob) {
+    pending = blob; if (pendingUrl) URL.revokeObjectURL(pendingUrl);
+    pendingUrl = URL.createObjectURL(blob); $('#pvImg').src = pendingUrl;
+    $('#capInput').value = ''; $('#pvCap').textContent = ''; $('#pvMsg').textContent = '';
+    prev.classList.add('open');
+  }
+  $('#capInput').addEventListener('input', e => { $('#pvCap').textContent = e.target.value; });
+  $('#pvCancel').onclick = () => { prev.classList.remove('open'); pending = null; };
+  $('#pvSend').onclick = async () => {
+    if (!pending) return;
+    const btn = $('#pvSend'); btn.disabled = true; $('#pvMsg').textContent = '';
+    try {
+      const r = await fetch('/api/photos', { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Caption': encodeURIComponent($('#capInput').value.trim()) }, body: pending });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Fehler');
+      photos.unshift(j); render(); sc.scrollTo({ left: 0, behavior: reduce ? 'auto' : 'smooth' });
+      prev.classList.remove('open'); pending = null; toast('Dein Foto hängt jetzt an der Leine');
+    } catch (e) { $('#pvMsg').textContent = e.message || 'Das hat leider nicht geklappt.'; }
+    finally { btn.disabled = false; }
+  };
+  async function handleFile(file) { if (!file) return; try { showPreview(await toSquareJpeg(file)); } catch { alert('Dieses Bild konnte nicht gelesen werden.'); } }
+  $('#fileCam').onchange = e => { handleFile(e.target.files[0]); e.target.value = ''; };
+  $('#filePick').onchange = e => { handleFile(e.target.files[0]); e.target.value = ''; };
+  $('#btnPick').onclick = () => $('#filePick').click();
+
+  // Kamera: am Handy die Kamera App, am Computer Live Bild
+  const camModal = $('#camModal'), video = $('#video'); let stream = null;
+  function stopCam() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; camModal.classList.remove('open'); }
+  $('#btnCam').onclick = async () => {
+    if (matchMedia('(pointer: coarse)').matches || !navigator.mediaDevices?.getUserMedia) return $('#fileCam').click();
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+      video.srcObject = stream; await video.play(); camModal.classList.add('open');
+    } catch { $('#fileCam').click(); }
+  };
+  $('#camCancel').onclick = stopCam;
+  $('#camShoot').onclick = async () => {
+    const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
+    c.getContext('2d').drawImage(video, 0, 0);
+    const blob = await toSquareJpeg(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92)));
+    stopCam(); showPreview(blob);
+  };
+
+  // Admin
+  let token = sessionStorage.getItem('adm') || '';
+  function setAdmin(t) {
+    token = t || ''; t ? sessionStorage.setItem('adm', t) : sessionStorage.removeItem('adm');
+    document.body.classList.toggle('admin', !!t);
+    $('#btnAdmin').textContent = t ? '🔓' : '🔒';
+    $('#btnAdmin').setAttribute('aria-label', t ? 'Admin abmelden' : 'Admin Anmeldung');
+  }
+  setAdmin(token);
+  const adm = $('#admModal');
+  function closeAdm() { adm.classList.remove('open'); }
+  $('#btnAdmin').onclick = () => {
+    if (token) { setAdmin(''); toast('Admin abgemeldet'); return; }
+    $('#admPw').value = ''; $('#admMsg').textContent = ''; adm.classList.add('open'); setTimeout(() => $('#admPw').focus(), 50);
+  };
+  $('#admCancel').onclick = closeAdm;
+  $('#admForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('#admGo'); btn.disabled = true; $('#admMsg').textContent = '';
+    try {
+      const r = await fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('#admPw').value }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Fehler');
+      setAdmin(j.token); closeAdm(); toast('Admin angemeldet, tippe auf das × an einem Foto');
+    } catch (err) { $('#admMsg').textContent = err.message; }
+    finally { btn.disabled = false; }
+  });
+  async function deletePhoto(ph) {
+    if (!confirm('Dieses Foto endgültig löschen?')) return;
+    try {
+      const r = await fetch('/api/photos/' + ph.id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
+      if (r.status === 401) { setAdmin(''); toast('Anmeldung abgelaufen, bitte neu anmelden'); return; }
+      if (!r.ok) throw new Error();
+      photos = photos.filter(p => p.id !== ph.id); render(); toast('Foto gelöscht');
+    } catch { toast('Löschen hat nicht geklappt'); }
+  }
+
+  // Alle Fotos als ZIP (ohne Bibliothek, Bilder unkomprimiert)
   const crcTable = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
   function crc32(u8) { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
   function makeZip(files) {
-    const enc = new TextEncoder(), parts = [], central = [];
-    let offset = 0;
+    const enc = new TextEncoder(), parts = [], central = []; let offset = 0;
     const now = new Date();
     const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
     const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
@@ -327,13 +550,12 @@
       const name = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
       const lh = new DataView(new ArrayBuffer(30));
       lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
-      lh.setUint16(8, 0, true); lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true);
-      lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true);
-      lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true);
+      lh.setUint32(14, crc, true); lh.setUint32(18, size, true); lh.setUint32(22, size, true); lh.setUint16(26, name.length, true);
       parts.push(lh.buffer, name, f.data);
       const ch = new DataView(new ArrayBuffer(46));
       ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
-      ch.setUint16(10, 0, true); ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true);
+      ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true);
       ch.setUint32(16, crc, true); ch.setUint32(20, size, true); ch.setUint32(24, size, true);
       ch.setUint16(28, name.length, true); ch.setUint32(42, offset, true);
       central.push(ch.buffer, name);
@@ -346,112 +568,21 @@
     return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
   }
   $('#btnDl').onclick = async () => {
-    if (!photos.length) return alert('Es sind noch keine Fotos da.');
+    if (!photos.length) return toast('Es sind noch keine Fotos da');
     const btn = $('#btnDl'), label = btn.textContent; btn.disabled = true;
     try {
-      const list = [...photos].reverse(); // älteste zuerst
-      const files = [];
+      const list = [...photos].reverse(), files = [];
       for (let i = 0; i < list.length; i++) {
         btn.textContent = `Lade ${i + 1} von ${list.length} …`;
-        const r = await fetch(list[i].url);
-        if (!r.ok) throw new Error();
+        const r = await fetch(list[i].url); if (!r.ok) throw new Error();
         const cap = (list[i].caption || '').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 30);
         files.push({ name: `foto-${String(i + 1).padStart(3, '0')}${cap ? '-' + cap : ''}.jpg`, data: new Uint8Array(await r.arrayBuffer()) });
       }
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(makeZip(files)); a.download = 'Ceren-und-Tahir-Fotos.zip';
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    } catch { alert('Der Download hat leider nicht geklappt. Bitte versuche es noch einmal.'); }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(makeZip(files)); a.download = 'Ceren-und-Tahir-Fotos.zip';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    } catch { toast('Der Download hat nicht geklappt, bitte noch einmal versuchen'); }
     finally { btn.disabled = false; btn.textContent = label; }
   };
-
-  // Großansicht
-  const zoom = $('#zoom');
-  function openZoom(p) { $('#zImg').src = p.url; $('#zCap').textContent = p.caption || ''; zoom.classList.add('open'); }
-  zoom.addEventListener('click', () => zoom.classList.remove('open'));
-
-  // Bild verarbeiten: quadratisch zuschneiden, verkleinern, als JPEG
-  async function toSquareJpeg(source) {
-    let bmp;
-    if (source instanceof Blob && window.createImageBitmap) {
-      try { bmp = await createImageBitmap(source, { imageOrientation: 'from-image' }); } catch {}
-    }
-    if (!bmp) {
-      bmp = await new Promise((res, rej) => {
-        const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(source);
-      });
-    }
-    const w = bmp.width || bmp.videoWidth, h = bmp.height || bmp.videoHeight;
-    const side = Math.min(w, h), out = Math.min(1080, side);
-    const c = document.createElement('canvas'); c.width = c.height = out;
-    c.getContext('2d').drawImage(bmp, (w - side) / 2, (h - side) / 2, side, side, 0, 0, out, out);
-    return new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
-  }
-
-  // Vorschau und Senden
-  let pending = null, pendingUrl = null;
-  const prev = $('#prevModal');
-  function showPreview(blob) {
-    pending = blob;
-    if (pendingUrl) URL.revokeObjectURL(pendingUrl);
-    pendingUrl = URL.createObjectURL(blob);
-    $('#pvImg').src = pendingUrl;
-    $('#capInput').value = ''; $('#pvCap').textContent = ''; $('#pvMsg').textContent = '';
-    prev.classList.add('open');
-  }
-  $('#capInput').addEventListener('input', e => { $('#pvCap').textContent = e.target.value; });
-  $('#pvCancel').onclick = () => { prev.classList.remove('open'); pending = null; };
-  $('#pvSend').onclick = async () => {
-    if (!pending) return;
-    const btn = $('#pvSend'); btn.disabled = true; $('#pvMsg').textContent = '';
-    try {
-      const r = await fetch('/api/photos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'image/jpeg', 'X-Caption': encodeURIComponent($('#capInput').value.trim()) },
-        body: pending
-      });
-      const j = await r.json();
-      if (!r.ok) throw new Error(j.error || 'Fehler');
-      photos.unshift(j); render();
-      prev.classList.remove('open'); pending = null;
-      scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (e) {
-      $('#pvMsg').textContent = e.message || 'Das hat leider nicht geklappt.';
-    } finally { btn.disabled = false; }
-  };
-
-  async function handleFile(file) {
-    if (!file) return;
-    try { showPreview(await toSquareJpeg(file)); }
-    catch { alert('Dieses Bild konnte nicht gelesen werden.'); }
-  }
-  $('#fileCam').onchange = e => { handleFile(e.target.files[0]); e.target.value = ''; };
-  $('#filePick').onchange = e => { handleFile(e.target.files[0]); e.target.value = ''; };
-  $('#btnPick').onclick = () => $('#filePick').click();
-
-  // Kamera: am Handy direkt die Kamera-App, am Computer Live-Bild
-  const camModal = $('#camModal'), video = $('#video');
-  let stream = null;
-  function stopCam() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; camModal.classList.remove('open'); }
-  $('#btnCam').onclick = async () => {
-    const touch = matchMedia('(pointer: coarse)').matches;
-    if (touch || !navigator.mediaDevices?.getUserMedia) return $('#fileCam').click();
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
-      video.srcObject = stream; await video.play(); camModal.classList.add('open');
-    } catch { $('#fileCam').click(); }
-  };
-  $('#camCancel').onclick = stopCam;
-  $('#camShoot').onclick = async () => {
-    const blob = await toSquareJpeg(await frameBlob());
-    stopCam(); showPreview(blob);
-  };
-  function frameBlob() {
-    const c = document.createElement('canvas'); c.width = video.videoWidth; c.height = video.videoHeight;
-    c.getContext('2d').drawImage(video, 0, 0);
-    return new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
-  }
 })();
 </script>
 </body>

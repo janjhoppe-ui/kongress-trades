@@ -6,7 +6,7 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
-const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const PUBLIC = path.join(__dirname, 'public');
 const UPLOADS = path.join(DATA, 'uploads');
 const INDEX = path.join(DATA, 'photos.json');
@@ -34,6 +34,22 @@ function limited(ip) {
   list.push(now);
   hits.set(ip, list);
   return list.length > 30;
+}
+
+
+const fails = new Map();
+function failCount(ip) {
+  const list = (fails.get(ip) || []).filter(t => Date.now() - t < 10 * 60 * 1000);
+  fails.set(ip, list);
+  return list.length;
+}
+function hmac(msg) { return crypto.createHmac('sha256', ADMIN_PASSWORD).update(msg).digest('hex'); }
+function tokenOk(tok) {
+  if (!ADMIN_PASSWORD || !tok) return false;
+  const [exp, sig] = tok.split('.');
+  if (!sig || !(Number(exp) > Date.now())) return false;
+  const a = Buffer.from(sig), b = Buffer.from(hmac('admin:' + exp));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
 function json(res, code, obj) {
@@ -82,9 +98,24 @@ const server = http.createServer(async (req, res) => {
       return json(res, 201, photo);
     }
 
+    if (url.pathname === '/api/admin/login' && req.method === 'POST') {
+      if (!ADMIN_PASSWORD) return json(res, 403, { error: 'Admin ist nicht eingerichtet.' });
+      if (failCount(ip) >= 8) return json(res, 429, { error: 'Zu viele Versuche, bitte später erneut probieren.' });
+      let body = {};
+      try { body = JSON.parse((await readBody(req)).toString() || '{}'); } catch {}
+      const norm = s => crypto.createHash('sha256').update(String(s || '').trim().toLowerCase()).digest();
+      if (!crypto.timingSafeEqual(norm(body.password), norm(ADMIN_PASSWORD))) {
+        fails.set(ip, [...(fails.get(ip) || []), Date.now()]);
+        await new Promise(r => setTimeout(r, 400));
+        return json(res, 401, { error: 'Falsches Passwort.' });
+      }
+      const exp = Date.now() + 12 * 3600 * 1000;
+      return json(res, 200, { token: exp + '.' + hmac('admin:' + exp) });
+    }
+
     const del = url.pathname.match(/^\/api\/photos\/([a-f0-9]{16})$/);
     if (del && req.method === 'DELETE') {
-      if (!ADMIN_TOKEN || req.headers['x-admin-token'] !== ADMIN_TOKEN) return json(res, 403, { error: 'Nicht erlaubt.' });
+      if (!tokenOk((req.headers.authorization || '').replace(/^Bearer /, ''))) return json(res, 401, { error: 'Nicht angemeldet.' });
       photos = photos.filter(p => p.id !== del[1]);
       save();
       fs.rmSync(path.join(UPLOADS, del[1] + '.jpg'), { force: true });
