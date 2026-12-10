@@ -36,7 +36,7 @@
   .heart-wrap {
     position: relative; width: min(92vw, 88vh); aspect-ratio: 100 / 90;
     filter: drop-shadow(0 0 40px rgba(214, 72, 106, .45));
-    transform: translate3d(calc(var(--hx, 0px) + var(--px, 0px)), 0, 0); will-change: transform;
+    
   }
   .heart-wrap svg { width: 100%; height: 100%; display: block; }
   .heart-text { position: absolute; left: 0; right: 0; top: 31%; text-align: center; padding: 0 12%; }
@@ -180,7 +180,6 @@
   @media (prefers-contrast: more) { .glass { background: #22122a; border-color: #fff; } }
   @media (prefers-reduced-motion: reduce) {
     .polaroid, .stars i, .sheet { animation: none !important; }
-    .heart-wrap { transform: none !important; }
   }
 </style>
 </head>
@@ -303,8 +302,8 @@
     const rowH = H / ropes;
     const cardW = Math.max(100, Math.min(200, Math.floor(rowH - capH - pad - sag - hang), Math.floor(vw * (vw < 520 ? .42 : .5))));
     const slot = cardW + 24;
-    const lead = vw < 520 ? vw * .78 : Math.min(vw * .5, 620);
-    $('#heart').style.setProperty('--hx', (lead / 2 - vw / 2).toFixed(1) + 'px');
+    // Das Herz bleibt immer in der Bildschirmmitte, die Fotos beginnen direkt rechts neben den Namen
+    const lead = Math.min(vw * .92, vw / 2 + $('.names').offsetWidth / 2 + 14);
     const cols = Math.ceil(photos.length / ropes);
     const trackW = Math.max(vw, lead + cols * slot + 60);
 
@@ -418,13 +417,6 @@
   }
   sc.addEventListener('pointerup', endDrag);
   sc.addEventListener('pointercancel', endDrag);
-
-  // Das Herz bewegt sich beim Scrollen minimal mit
-  let pTick = false;
-  sc.addEventListener('scroll', () => {
-    if (reduce || pTick) return; pTick = true;
-    requestAnimationFrame(() => { $('#heart').style.setProperty('--px', (-Math.min(sc.scrollLeft * .04, 50)).toFixed(1) + 'px'); pTick = false; });
-  }, { passive: true });
 
   // Großansicht, wächst aus dem angetippten Foto und geht denselben Weg zurück
   const zoom = $('#zoom'), zf = $('#zf');
