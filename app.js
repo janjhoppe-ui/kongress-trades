@@ -1208,6 +1208,7 @@
   }
 
   function renderAiBio(d) {
+    S.ovBio = d; queueOverview();
     const box = $("aiBioBox");
     if (!box) return;
     if (!d || !(d.companies || []).length) { box.innerHTML = `<p class="empty">Die Auswertung wird beim nächsten Lauf erstellt.</p>`; return; }
@@ -1272,6 +1273,7 @@
       <p class="footnote">Recherche Stand ${fmtDate(d.stand)}, Kurse und Finanzdaten vom ${fmtDate(d.updated)}. Die Angabe Trade Republic beruht auf den Handelsdaten der LS Exchange, über die Trade Republic handelt. Fehlt sie, ist die Aktie dort nicht unbedingt ausgeschlossen, sie wurde nur noch nicht bestätigt. Börsenplätze laut OpenFIGI. Keine Anlageberatung.</p>`;
   }
   function renderTrm(d) {
+    S.ovTrm = d; queueOverview();
     const box = $("trmBox");
     if (!box) return;
     if (!d || !d.nav) { box.innerHTML = `<p class="empty">Das Depot startet beim nächsten täglichen Lauf.</p>`; return; }
@@ -1294,6 +1296,7 @@
       <p class="footnote">Nach wenigen Wochen sagt das Ergebnis noch nichts aus. Im Backtest hielt diese Regel im Schnitt nur etwa 5 Aktien gleichzeitig, einzelne Kursbewegungen entscheiden also viel. Stand ${fmtDate((d.updated || "").slice(0, 10))}.</p>`;
   }
   function renderPaperModel(d) {
+    S.ovPm = d; queueOverview();
     const box = $("pmBox");
     if (!box) return;
     S.pmGrades = (d && d.grades) || {};
@@ -1326,6 +1329,7 @@
       ${live.length ? `<ol class="list trades">${live.slice(0, 30).map(lrow).join("")}</ol>${live.length > 30 ? `<details class="card recap-hist"><summary>${live.length - 30} ältere Positionen</summary><ol class="list trades">${live.slice(30).map(lrow).join("")}</ol></details>` : ""}<p class="footnote">Das Modell hält jede dieser Aktien mit gleichem Gewicht. Bei so vielen Positionen ist es eher ein breites Depot als eine Liste von Einzeltipps. Gerade darin liegt laut den Studien sein Vorteil.</p>` : `<p class="empty">Gerade keine offenen Positionen.</p>`}`;
   }
   function renderPaper(d) {
+    S.ovPaper = d; queueOverview();
     if (!d || !d.strategies) { $("paperBox").innerHTML = `<p class="empty">Die Musterdepots starten beim nächsten täglichen Lauf.</p>`; return; }
     const cards = Object.entries(d.strategies).map(([k, s]) => {
       const c = s.current || { picks: [] };
@@ -1337,7 +1341,7 @@
     $("paperBox").innerHTML = `<p class="footnote" style="margin-top:0">Seit ${fmtDate(d.start)} laufen zwei Depots mit festen Regeln mit, die nachträglich nicht mehr angepasst werden. Jeden Monatsanfang werden zehn Aktien zum Schlusskurs gekauft und zum nächsten Monatsanfang wieder verkauft. Das erste Depot folgt dem aktuellen Modell dieser Seite, das zweite nur den Neukäufen und Aufstockungen der großen Investoren laut 13F. So zeigt sich mit echten zukünftigen Kursen, ob die Signale etwas taugen. Nach wenigen Monaten sagen die Zahlen noch wenig aus.</p><div class="paper-grid">${cards}</div>`;
   }
   function initSignals(d, sec, shorts) {
-    S.sig = d; S.sectors = sec || S.sectors; S.shorts = shorts || S.shorts;
+    S.sig = d; S.sectors = sec || S.sectors; S.shorts = shorts || S.shorts; queueOverview();
     renderHeat(S.sectors);
     if (!d) { subtitles.empfehlungen = "Noch keine Auswertung vorhanden"; $("sigBuys").innerHTML = `<li class="empty">Die Auswertung wird beim nächsten Lauf erstellt.</li>`; return; }
     subtitles.empfehlungen = updatedText(d.updated, " · automatische Auswertung");
@@ -1934,6 +1938,36 @@
   // ================================================================ start
 
 
+
+  // Überblick: the answers first. Every block links to the pane that holds the details.
+  let ovT = 0;
+  function queueOverview() { clearTimeout(ovT); ovT = setTimeout(renderOverview, 60); }
+  function renderOverview() {
+    const box = $("ovBox");
+    if (!box) return;
+    const tile = (k, label, v, sub, go) => `<button type="button" class="ov-tile" data-go="${go}"><span class="k">${label}</span><span class="v ${cls(v)}">${v == null ? "–" : pct(v)}</span><span class="s">${sub}</span></button>`;
+    const tiles = [];
+    const ps = S.ovPaper && S.ovPaper.strategies ? Object.values(S.ovPaper.strategies) : [];
+    if (ps[0]) tiles.push(tile(0, "Musterdepot Modell", ps[0].total, `S&amp;P 500 ${pct(ps[0].spy_total)}`, "depots"));
+    if (ps[1]) tiles.push(tile(1, "Große Investoren", ps[1].total, `S&amp;P 500 ${pct(ps[1].spy_total)}`, "depots"));
+    const live = (S.ovPm && S.ovPm.live) || [];
+    if (live.length) tiles.push(tile(2, "Paper Modell", live.reduce((a, x) => a + (x.ret || 0), 0) / live.length, `Ø ${live.length} offene Käufe`, "depots"));
+    const t = S.ovTrm;
+    if (t && t.nav) tiles.push(tile(3, "Momentum Trade Republic", t.nav[t.nav.length - 1][1] - 1, `Russell 2000 ${pct(((t.bench || {}).IWM || {}).ret || 0)}`, "depots"));
+    const buys = (S.sig && S.sig.buys) || [];
+    const bio = ((S.ovBio && S.ovBio.companies) || []).slice(0, 3);
+    const tests = document.querySelectorAll("#btBox > .fold"), bad = document.querySelectorAll("#btBox > .fold-warn");
+    box.innerHTML = `
+      <h2 class="section-head ov-head">Depots im Vergleich</h2>
+      <div class="ov-tiles">${tiles.join("") || `<p class="empty">Die Depots werden geladen.</p>`}</div>
+      <div class="ov-head-row"><h2 class="section-head ov-head">Beste Kaufkandidaten</h2><button type="button" class="ov-link" data-go="kandidaten">Alle ${buys.length}</button></div>
+      <ol class="list">${buys.length ? buys.slice(0, 5).map(sigRow).join("") : `<li class="empty">Die Kandidaten werden geladen.</li>`}</ol>
+      ${bio.length ? `<div class="ov-head-row"><h2 class="section-head ov-head">KI Biotech</h2><button type="button" class="ov-link" data-go="biotech">Alle ${S.ovBio.companies.length}</button></div>
+      <ol class="list">${bio.map((c, i) => `<li><button type="button" class="row ov-bio" data-go="biotech" data-bio="${i}"><span class="rank">${i + 1}</span><span class="ov-bio-n"><b>${esc(c.ticker)}</b> ${esc(c.name)}<small>${esc(c.group)}</small></span><span class="ov-bio-s"><b>${c.score}</b><small>${esc(c.tier)}</small></span></button></li>`).join("")}</ol>` : ""}
+      ${tests.length ? `<div class="ov-head-row"><h2 class="section-head ov-head">Was die Tests zeigen</h2><button type="button" class="ov-link" data-go="tests">Alle ${tests.length}</button></div>
+      <button type="button" class="card ov-note" data-go="tests">Von ${tests.length} geprüften Ideen brachten ${bad.length} keinen verlässlichen Vorteil gegenüber dem Index. Am meisten belegt ist der Vorsprung kleiner Firmen nach großen Insiderkäufen, wie ihn das Paper Modell nutzt.</button>` : ""}`;
+  }
+  new MutationObserver(queueOverview).observe($("btBox") || document.body, { childList: true });
   // Long result blocks fold into one row each: title plus the first sentence of their verdict. Tap opens the full block.
   function foldSections(box, sel) {
     const heads = [...box.children].filter((e) => e.matches(sel));
@@ -1949,7 +1983,7 @@
       teaser = m ? m[0] : teaser.slice(0, 140) + (teaser.length > 140 ? " …" : "");
       const warn = parts.some((x) => x.matches(".note-card.warn"));
       d.innerHTML = `<summary><span class="fold-t">${h.innerHTML}</span>${teaser ? `<span class="fold-s">${esc(teaser)}</span>` : ""}<svg class="fold-c" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary><div class="fold-b"></div>`;
-      if (warn) d.classList.add("fold-warn");
+      if (warn) { d.classList.add("fold-warn"); d.querySelector(".fold-t").insertAdjacentHTML("afterbegin", `<span class="fold-tag">kein Vorteil</span>`); }
       h.replaceWith(d);
       parts.forEach((x) => d.lastElementChild.appendChild(x));
     });
@@ -1962,28 +1996,36 @@
     run();
   }
   autoFold("btBox", "h3.section-head");
-  autoFold("pmBox", "h3.section-head");
-  autoFold("kpane-kandidaten", "h2[data-fold]");
-  function clipList(id, noun) {
-    const ol = $(id);
-    if (!ol) return;
-    const btn = document.createElement("button");
-    btn.type = "button"; btn.className = "more-btn"; btn.hidden = true;
-    ol.after(btn);
+  autoFold("kpane-tests", "h2[data-fold]");
+  // One pattern for every long list: the first entries, then a button that shows all of them.
+  function clipList(boxId, sel, noun, n = 10) {
+    const box = $(boxId);
+    if (!box) return;
     let open = false;
     const sync = () => {
-      const n = ol.children.length;
-      btn.hidden = n <= 10;
-      ol.classList.toggle("clip10", !open && n > 10);
-      btn.textContent = open ? "Nur die ersten 10 zeigen" : `Alle ${n} ${noun} zeigen`;
+      const ol = box.matches(sel) ? box : box.querySelector(sel);
+      if (!ol) return;
+      let btn = ol.nextElementSibling && ol.nextElementSibling.classList.contains("more-btn") ? ol.nextElementSibling : null;
+      if (!btn) {
+        btn = document.createElement("button");
+        btn.type = "button"; btn.className = "more-btn";
+        btn.addEventListener("click", () => { open = !open; sync(); if (!open) ol.scrollIntoView({ block: "nearest" }); });
+        ol.after(btn);
+      }
+      const count = ol.children.length;
+      btn.hidden = count <= n;
+      [...ol.children].forEach((li, i) => { const hide = !open && i >= n; if (li.classList.contains("clip-hide") !== hide) li.classList.toggle("clip-hide", hide); });
+      const label = open ? "Weniger zeigen" : `Alle ${count} ${noun} zeigen`;
+      if (btn.textContent !== label) btn.textContent = label;  // writing the same text again would retrigger the observer
     };
-    btn.addEventListener("click", () => { open = !open; sync(); if (!open) ol.scrollIntoView({ block: "nearest" }); });
-    new MutationObserver(sync).observe(ol, { childList: true });
+    new MutationObserver(sync).observe(box, { childList: true, subtree: box.matches(sel) ? false : true });
     sync();
   }
-  clipList("sigBuys", "Kandidaten");
-  clipList("sigContra", "Aktien");
-  clipList("sigWarn", "Aktien");
+  clipList("sigBuys", "#sigBuys", "Kandidaten", 10);
+  clipList("sigContra", "#sigContra", "Aktien", 5);
+  clipList("sigWarn", "#sigWarn", "Aktien", 5);
+  clipList("pmBox", "ol.trades", "Positionen", 10);
+  clipList("trmBox", "ol.trades", "Positionen", 10);
   // Kauftipps: five panes side by side. Swipe or tap the icon bar; the indicator and the height follow the finger 1:1.
   (function kPagerInit() {
     const pager = $("kPager"), seg = $("kSeg");
@@ -2023,6 +2065,12 @@
     pager.addEventListener("scroll", () => { queue(); clearTimeout(settleT); settleT = setTimeout(settled, 120); }, { passive: true });
     if ("onscrollend" in window) pager.addEventListener("scrollend", () => { clearTimeout(settleT); settled(); });
     tabs.forEach((t, i) => t.addEventListener("click", () => go(i)));
+    pager.addEventListener("click", (e) => {
+      const g = e.target.closest("[data-go]");
+      if (!g || e.target.closest("[data-signal]")) return;
+      const i = tabs.findIndex((b) => b.dataset.k === g.dataset.go);
+      if (i >= 0) { go(i); const top = seg.getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(seg).top) || 0); if (scrollY > top) window.scrollTo({ top, behavior: reduce.matches ? "instant" : "smooth" }); }
+    });
     seg.addEventListener("keydown", (e) => {
       const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
       if (!d) return;
