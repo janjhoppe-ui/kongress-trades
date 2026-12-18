@@ -214,7 +214,7 @@
   };
 
   // ================================================================ router
-  const TITLES = { news: "News", investoren: "Investoren", insider: "Insider", maerkte: "Märkte", krypto: "Krypto", empfehlungen: "Kaufempfehlungen" };
+  const TITLES = { news: "News", investoren: "Investoren", insider: "Insider", maerkte: "Märkte", krypto: "Krypto", empfehlungen: "Kauftipps" };
   const ORDER = Object.keys(TITLES);
   const subtitles = {};
   let topTabs = null;
@@ -2088,6 +2088,11 @@
       queue();
     }).observe(pager);
     panes.forEach((p) => new ResizeObserver(queue).observe(p));
+    const sentinel = document.createElement("div");
+    sentinel.className = "kseg-sentinel"; sentinel.setAttribute("aria-hidden", "true");
+    seg.before(sentinel);
+    new IntersectionObserver(([e]) => seg.classList.toggle("pinned", !e.isIntersecting && e.boundingClientRect.top < 200),
+      { rootMargin: `-${(document.querySelector(".bar") || { offsetHeight: 52 }).offsetHeight + 1}px 0px 0px 0px` }).observe(sentinel);
     const bar = document.querySelector(".bar");
     const barH = () => document.documentElement.style.setProperty("--bar-h", (bar ? bar.offsetHeight : 0) + "px");
     barH(); addEventListener("resize", barH);

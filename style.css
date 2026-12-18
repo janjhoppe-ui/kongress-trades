@@ -820,3 +820,21 @@ html, body { overscroll-behavior-x: none; }
 .fold-tag { font-size: .6875rem; font-weight: 600; color: #c93400; background: color-mix(in srgb, #ff9f0a 18%, transparent); border-radius: 99px; padding: 1px 7px; margin-right: 7px; vertical-align: 2px; }
 .fold-warn .fold-t::before { display: none; }
 .clip-hide { display: none !important; }
+
+/* Apple pass: selected thumb, pinned edge, legible tags in both themes */
+.kseg-ind { background: var(--thumb); }
+.kseg-sentinel { height: 1px; margin-bottom: -1px; }
+.kseg { transition: box-shadow .25s ease; }
+.kseg.pinned { box-shadow: 0 8px 24px -10px rgba(0, 0, 0, .28), 0 .5px 0 var(--sep); }
+.fold-tag, .pill.aib-spec { color: #b25000; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fold-tag, :root:not([data-theme="light"]) .pill.aib-spec { color: #ffb340; } }
+:root[data-theme="dark"] .fold-tag, :root[data-theme="dark"] .pill.aib-spec { color: #ffb340; }
+.ov-tile .v { line-height: 1.1; margin: 2px 0; }
+.ov-tile, .ov-note, .ov-bio, .more-btn, .fold > summary, .kseg button { touch-action: manipulation; }
+.ov-bio:active { background: var(--fill); }
+.ov-link { display: inline-flex; align-items: center; gap: 2px; font-weight: 500; }
+.more-btn { font-weight: 600; }
+.fold { border-radius: var(--radius); }
+.fold > summary:focus-visible, .ov-tile:focus-visible, .ov-note:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: -3px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .kseg button[aria-selected="true"] { color: #fff; } }
+:root[data-theme="dark"] .kseg button[aria-selected="true"] { color: #fff; }
