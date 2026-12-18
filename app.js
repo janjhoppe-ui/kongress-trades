@@ -1932,6 +1932,119 @@
   ccySeg && ccySeg.set(S.ccy);
 
   // ================================================================ start
+
+
+  // Long result blocks fold into one row each: title plus the first sentence of their verdict. Tap opens the full block.
+  function foldSections(box, sel) {
+    const heads = [...box.children].filter((e) => e.matches(sel));
+    heads.forEach((h) => {
+      const parts = [];
+      for (let n = h.nextElementSibling; n && !n.matches(sel) && !n.matches("h2, h3, .fold"); n = n.nextElementSibling) parts.push(n);
+      if (!parts.length) return;
+      const d = document.createElement("details");
+      d.className = "fold card";
+      const note = parts.find((x) => x.matches(".note-card")) || parts.find((x) => x.matches("p, .footnote"));
+      let teaser = note ? note.textContent.trim().replace(/\s+/g, " ") : "";
+      const m = teaser.match(/^.{20,160}?[.!?](?=\s|$)/);
+      teaser = m ? m[0] : teaser.slice(0, 140) + (teaser.length > 140 ? " …" : "");
+      const warn = parts.some((x) => x.matches(".note-card.warn"));
+      d.innerHTML = `<summary><span class="fold-t">${h.innerHTML}</span>${teaser ? `<span class="fold-s">${esc(teaser)}</span>` : ""}<svg class="fold-c" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></summary><div class="fold-b"></div>`;
+      if (warn) d.classList.add("fold-warn");
+      h.replaceWith(d);
+      parts.forEach((x) => d.lastElementChild.appendChild(x));
+    });
+  }
+  function autoFold(id, sel) {
+    const box = $(id);
+    if (!box) return;
+    const run = () => { if ([...box.children].some((e) => e.matches(sel))) foldSections(box, sel); };
+    new MutationObserver(run).observe(box, { childList: true });
+    run();
+  }
+  autoFold("btBox", "h3.section-head");
+  autoFold("pmBox", "h3.section-head");
+  autoFold("kpane-kandidaten", "h2[data-fold]");
+  function clipList(id, noun) {
+    const ol = $(id);
+    if (!ol) return;
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "more-btn"; btn.hidden = true;
+    ol.after(btn);
+    let open = false;
+    const sync = () => {
+      const n = ol.children.length;
+      btn.hidden = n <= 10;
+      ol.classList.toggle("clip10", !open && n > 10);
+      btn.textContent = open ? "Nur die ersten 10 zeigen" : `Alle ${n} ${noun} zeigen`;
+    };
+    btn.addEventListener("click", () => { open = !open; sync(); if (!open) ol.scrollIntoView({ block: "nearest" }); });
+    new MutationObserver(sync).observe(ol, { childList: true });
+    sync();
+  }
+  clipList("sigBuys", "Kandidaten");
+  clipList("sigContra", "Aktien");
+  clipList("sigWarn", "Aktien");
+  // Kauftipps: five panes side by side. Swipe or tap the icon bar; the indicator and the height follow the finger 1:1.
+  (function kPagerInit() {
+    const pager = $("kPager"), seg = $("kSeg");
+    if (!pager || !seg) return;
+    const panes = [...pager.children], tabs = [...seg.querySelectorAll("button")], ind = seg.querySelector(".kseg-ind");
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    let cur = 0, raf = 0, settleT = 0;
+    try { const k = localStorage.getItem("kpane"); const i = tabs.findIndex((b) => b.dataset.k === k); if (i >= 0) cur = i; } catch (e) { /* storage blocked */ }
+    const width = () => pager.clientWidth || 1;
+    const pos = () => pager.scrollLeft / width();
+    function paint() {
+      raf = 0;
+      const x = Math.max(0, Math.min(panes.length - 1, pos()));
+      ind.style.transform = `translateX(${x * 100}%)`;
+      const i = Math.floor(x), f = x - i, a = panes[i], b = panes[Math.min(i + 1, panes.length - 1)];
+      const h = a.offsetHeight + (b.offsetHeight - a.offsetHeight) * f;  // height blends between neighbours while swiping
+      if (h > 0) pager.style.height = h + "px";
+      const near = Math.round(x);
+      tabs.forEach((t, j) => { const on = j === near; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; });
+      panes.forEach((p, j) => { p.inert = Math.abs(x - j) > 0.99; });
+    }
+    const queue = () => { if (!raf) raf = requestAnimationFrame(paint); };
+    function settled() {
+      const i = Math.round(pos());
+      if (i === cur) return;
+      cur = i;
+      try { localStorage.setItem("kpane", tabs[i].dataset.k); } catch (e) { /* storage blocked */ }
+      // the new pane starts at its top: if the bar is pinned, bring the start of the pane under it
+      const top = seg.getBoundingClientRect().top, natural = pager.getBoundingClientRect().top - seg.offsetHeight;
+      if (natural < top - 1) window.scrollBy({ top: natural - top, behavior: "instant" });
+    }
+    function go(i, smooth = true) {
+      i = Math.max(0, Math.min(panes.length - 1, i));
+      pager.scrollTo({ left: i * width(), behavior: smooth && !reduce.matches ? "smooth" : "instant" });
+      if (!smooth) { cur = -1; settled(); queue(); }
+    }
+    pager.addEventListener("scroll", () => { queue(); clearTimeout(settleT); settleT = setTimeout(settled, 120); }, { passive: true });
+    if ("onscrollend" in window) pager.addEventListener("scrollend", () => { clearTimeout(settleT); settled(); });
+    tabs.forEach((t, i) => t.addEventListener("click", () => go(i)));
+    seg.addEventListener("keydown", (e) => {
+      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      const i = Math.round(pos()) + d;
+      go(i); tabs[Math.max(0, Math.min(tabs.length - 1, i))].focus();
+    });
+    // content loads later and panes are 0 wide while the page is hidden: re-measure whenever any size changes
+    let lastW = 0;
+    new ResizeObserver(() => {
+      const w = pager.clientWidth;
+      if (!w || w === lastW) return;  // only a change of width (rotation, page shown) needs a re-snap, not our own height changes
+      lastW = w;
+      pager.scrollLeft = Math.max(0, cur) * w;
+      queue();
+    }).observe(pager);
+    panes.forEach((p) => new ResizeObserver(queue).observe(p));
+    const bar = document.querySelector(".bar");
+    const barH = () => document.documentElement.style.setProperty("--bar-h", (bar ? bar.offsetHeight : 0) + "px");
+    barH(); addEventListener("resize", barH);
+    queue();
+  })();
   const startView = location.hash.slice(1);
   getJSON("data/markets.json").then((m) => { if (m && m.eurusd) S.fx = m.eurusd; else { S.ccy = "USD"; ccySeg && ccySeg.set("USD"); $("ccySeg").hidden = true; } })
     .then(() => setView(startView || "news", { scroll: false }));
