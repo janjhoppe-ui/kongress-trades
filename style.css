@@ -838,3 +838,26 @@ html, body { overscroll-behavior-x: none; }
 .fold > summary:focus-visible, .ov-tile:focus-visible, .ov-note:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: -3px; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .kseg button[aria-selected="true"] { color: #fff; } }
 :root[data-theme="dark"] .kseg button[aria-selected="true"] { color: #fff; }
+
+/* Tap switch: thumb glides with a soft spring, the new pane slides in from its side */
+.kseg.anim .kseg-ind { transition: transform .42s cubic-bezier(.32, 1.25, .45, 1); }
+.kpane.enter-r { animation: pane-r .34s cubic-bezier(.2, .8, .2, 1); }
+.kpane.enter-l { animation: pane-l .34s cubic-bezier(.2, .8, .2, 1); }
+@keyframes pane-r { from { opacity: 0; transform: translateX(28px); } }
+@keyframes pane-l { from { opacity: 0; transform: translateX(-28px); } }
+@media (prefers-reduced-motion: reduce) {
+  .kseg.anim .kseg-ind { transition: none; }
+  .kpane.enter-r, .kpane.enter-l { animation: fade-in .2s ease; }
+}
+@keyframes fade-in { from { opacity: 0; } }
+
+/* Handelbar in Apps */
+.app-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.app-chip { font-size: .8125rem; font-weight: 550; padding: 5px 11px; border-radius: 99px; background: var(--fill); color: var(--label); line-height: 1.25; }
+.app-chip.sure { color: var(--green); background: color-mix(in srgb, var(--green-dot) 16%, transparent); font-weight: 650; }
+.app-chip.far, .app-chip.miss { color: var(--label-2); background: transparent; box-shadow: inset 0 0 0 1px var(--sep, rgba(127,127,127,.3)); }
+.app-none { color: var(--label-2); font-size: .875rem; }
+.co-apps-row { grid-column: 1 / -1; }
+.co-apps-row .co-src { margin: 8px 0 0; }
+.co-apps { color: var(--label); font-weight: 550; }
+.aib-isin { margin-top: 8px !important; color: var(--label-2); font-size: .875rem; }

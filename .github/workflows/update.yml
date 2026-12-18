@@ -92,6 +92,9 @@ jobs:
       - name: KI Biotech
         run: python scraper/ai_biotech.py
         continue-on-error: true
+      - name: Handelbar in Apps
+        run: python scraper/apps.py
+        continue-on-error: true
       - name: Tagesrückblick
         run: python scraper/recap.py
         continue-on-error: true

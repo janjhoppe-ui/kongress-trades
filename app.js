@@ -203,7 +203,7 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
     krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json")]).then(([m, ind, bt]) => { S.btcInd = ind; S.btcBt = bt; initKrypto(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; }), getJSON("data/paper_test.json").then((v) => { S.paper = v; }), getJSON("data/newer_test.json").then((v) => { S.newer = v; }), getJSON("data/paper_model.json").then(renderPaperModel), getJSON("data/leverage_test.json").then((v) => { S.lev = v; }), getJSON("data/short_test.json").then((v) => { S.shortT = v; }), getJSON("data/extension_test.json").then((v) => { S.ext = v; }), getJSON("data/tech_test.json").then((v) => { S.techT = v; }), getJSON("data/tr_momentum.json").then(renderTrm), getJSON("data/ai_biotech.json").then(renderAiBio)])
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; }), getJSON("data/paper_test.json").then((v) => { S.paper = v; }), getJSON("data/newer_test.json").then((v) => { S.newer = v; }), getJSON("data/paper_model.json").then(renderPaperModel), getJSON("data/leverage_test.json").then((v) => { S.lev = v; }), getJSON("data/short_test.json").then((v) => { S.shortT = v; }), getJSON("data/extension_test.json").then((v) => { S.ext = v; }), getJSON("data/tech_test.json").then((v) => { S.techT = v; }), getJSON("data/tr_momentum.json").then(renderTrm), getJSON("data/apps.json").then((a) => { S.apps = (a && a.tickers) || {}; S.appsChecked = !!(a && a.ls_checked); }).then(() => getJSON("data/ai_biotech.json")).then(renderAiBio)])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
@@ -1127,22 +1127,41 @@
     const col = s[s.length - 1] >= s[0] ? "var(--green-dot)" : "var(--red-dot)";
     return `<svg class="sig-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
   }
+  const APPS_BANKS = "ING, comdirect, Consorsbank";
+  function appList(tk) {
+    const a = (S.apps || {})[tk];
+    if (!a) return null;
+    const out = [];
+    if (a.tr) out.push({ n: "Trade Republic", s: "Trade Republic", sure: true });
+    if (a.scalable) out.push({ n: "Scalable Capital", s: "Scalable" });
+    if (a.smart) out.push({ n: "Smartbroker+", s: "Smartbroker+" });
+    if (a.zero) out.push({ n: "finanzen.net zero", s: "finanzen.net zero" });
+    out.push({ n: a.banks === "de" ? APPS_BANKS : a.banks === "abroad" ? APPS_BANKS + " über die Heimatbörse" : APPS_BANKS + " über die US Börse", s: "Banken", bank: a.banks });
+    return { list: out, trMissing: !a.tr && S.appsChecked };
+  }
+  function appChips(tk) {
+    const r = appList(tk);
+    if (!r) return `<span class="app-none">Keine Angaben zu Apps gefunden.</span>`;
+    return `<div class="app-chips">${r.list.map((x) => `<span class="app-chip${x.sure ? " sure" : ""}${x.bank && x.bank !== "de" ? " far" : ""}">${x.sure ? "✓ " : ""}${esc(x.n)}</span>`).join("")}${r.trMissing ? `<span class="app-chip miss">Trade Republic nicht gefunden</span>` : ""}</div>`;
+  }
+  const appNote = `Trade Republic ist geprüft, denn die App handelt nur über die LS Exchange, und die Aktie taucht in deren Handelsdaten auf. Die übrigen Apps sind aus den deutschen Börsenplätzen abgeleitet. Scalable Capital nutzt Xetra, gettex und die Börse Hannover, finanzen.net zero nur gettex, Smartbroker+ alle deutschen Börsen. Vor dem Kauf lohnt ein kurzer Blick in die Suche der App.`;
   const companyLine = (tk) => {
     const c = (S.company || {})[tk];
     if (!c) return "";
     const d = c.description && (c.description.short || c.description.text);
-    const v = (c.listings || []).slice(0, 3).map((x) => x.venue).join(", ");
-    return `<span class="meta co-line">${d ? esc(d.length > 90 ? d.slice(0, 88) + "…" : d) : ""}${d && v ? " · " : ""}${v ? "🇩🇪 " + esc(v) + ((c.listings || []).length > 3 ? " u. a." : "") : ""}</span>`;
+    const r = appList(tk);
+    const apps = r ? r.list.filter((x) => !x.bank) : [];
+    const v = apps.length ? apps.slice(0, 3).map((x) => x.s).join(", ") + (apps.length > 3 ? " u. a." : "") : "";
+    return `<span class="meta co-line">${d ? esc(d.length > 90 ? d.slice(0, 88) + "…" : d) : ""}${d && v ? " · " : ""}${v ? `<span class="co-apps">${esc(v)}</span>` : ""}</span>`;
   };
   function companyCard(tk, name) {
     const c = (S.company || {})[tk] || {};
     const d = c.description;
-    const lst = c.listings || [];
     const copyBtn = (label, val) => `<button type="button" class="copy-btn" data-copy="${esc(val)}">${label}</button>`;
     return `<h3 class="section-head">Über das Unternehmen</h3><div class="card prose co-card">
       ${d && d.text ? `<p>${esc(d.text)}</p><p class="co-src">${esc(d.source || "")}</p>` : `<p>Keine Beschreibung gefunden.</p>`}
       <div class="co-grid">
-        <div><div class="k">Handelbar in Deutschland</div><div class="v">${lst.length ? lst.map((x) => `<span class="chip-s">${esc(x.venue)}${x.ticker ? ` <b>${esc(x.ticker)}</b>` : ""}</span>`).join(" ") : "an keiner deutschen Börse gefunden, nur in den USA"}</div></div>
+        <div class="co-apps-row"><div class="k">Handelbar in diesen Apps</div><div class="v">${appChips(tk)}</div><p class="co-src">${esc(appNote)}</p></div>
         ${c.isin ? `<div><div class="k">ISIN</div><div class="v mono">${esc(c.isin)}</div></div>` : ""}
         ${c.de_ticker ? `<div><div class="k">Kürzel in Deutschland</div><div class="v mono">${esc(c.de_ticker)}</div></div>` : ""}
         <div><div class="k">Kürzel in den USA</div><div class="v mono">${esc(tk)}</div></div>
@@ -1216,12 +1235,7 @@
     const tierCls = { stark: "buy", solide: "aib-ok", spekulativ: "aib-spec", "sehr spekulativ": "sell" };
     const lp = (x, cur) => (x == null ? "–" : cur && cur !== "USD" ? nf2.format(x) + " " + (cur === "EUR" ? "€" : cur) : price(x));
     const bar = (c) => `<div class="aib-bar" aria-hidden="true">${PARTS.map(([k, , m]) => `<i class="aib-${k}" style="flex-basis:${(c.parts[k] / 100) * 100}%" title="${k}"></i>`).join("")}</div>`;
-    const where = (c) => {
-      const de = c.venues_de || [];
-      const tr = c.trade_republic === true ? `<span class="pill buy">Trade Republic</span>` : `<span class="pill swap">Trade Republic nicht bestätigt</span>`;
-      const deTxt = de.length ? de.map((v) => `${esc(v.venue)} (${esc(v.ticker)})`).join(", ") : "kein deutscher Börsenplatz bei OpenFIGI gefunden, über Broker mit US Zugang handelbar";
-      return `<p><b>Heimatbörse</b> ${esc(c.market)} unter ${esc(c.ticker)}${c.isin ? `, ISIN ${esc(c.isin)}` : ""}</p><p><b>In Deutschland</b> ${deTxt}</p><p>${tr}</p>`;
-    };
+    const where = (c) => `${appChips(c.ticker)}${c.isin ? `<p class="aib-isin">Suche in der App am besten mit der ISIN <b class="mono">${esc(c.isin)}</b></p>` : ""}`;
     const fin = (c) => {
       if (c.cash == null) return `<p>${esc(c.cash_note || "Für diese Firma liegen keine Bilanzdaten bei der SEC vor.")}</p>`;
       const burn = c.ocf == null ? "unbekannt" : c.ocf >= 0 ? `positiv mit ${money(c.ocf)} in zwölf Monaten` : `${money(-c.ocf)} in zwölf Monaten`;
@@ -1250,7 +1264,7 @@
         <h4>Finanzen</h4>${fin(c)}
         <h4>Signale</h4><p>${sig(c)}</p>
         <h4>Risiko</h4><p>${esc(c.risk)}</p>
-        <h4>Wo handelbar</h4>${where(c)}
+        <h4>In welchen Apps</h4>${where(c)}
         ${(c.sources || []).length ? `<p class="aib-src">Quellen ${c.sources.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(", ")}</p>` : ""}
       </div></details></li>`;
     const cs = d.companies;
@@ -1270,7 +1284,7 @@
         <p class="aib-src">Quellen <a href="https://bcg.com/publication/2024/how-successful-are-ai-discovered-drugs-in-clinical-trials-a-first-analysis-and-emerging-lessons" target="_blank" rel="noopener">Jayatunga und andere bei BCG</a>, <a href="https://kirschbaumdevelopment.com/signal/life-sciences-pharma-ai-q2-2026" target="_blank" rel="noopener">Pharma und KI im zweiten Quartal 2026</a>, <a href="https://intuitionlabs.ai/articles/pharma-ai-data-licensing-deal-structures" target="_blank" rel="noopener">Datenlizenzen in der Pharmabranche</a>, <a href="https://finance.yahoo.com/technology/ai/articles/anthropic-wants-biotech-data-industry-193756814.html" target="_blank" rel="noopener">Anthropic und Biotechdaten</a>, <a href="https://medicinetomarket.com/biotechs-trading-below-enterprise-value-zombies-comebacks-and-caution-ahead/" target="_blank" rel="noopener">Biotechs unter Barwert</a>, <a href="https://bioradar.io/biotech-stocks-to-avoid/" target="_blank" rel="noopener">Bioradar zu Kapitalerhöhungen</a></p>
       </div>
       ${(d.excluded || []).length ? `<h3 class="section-head">Bewusst nicht aufgenommen</h3><div class="card note-card">${d.excluded.map((x) => `<p><b>${esc(x.name)}</b> ${esc(x.why)}</p>`).join("")}</div>` : ""}
-      <p class="footnote">Recherche Stand ${fmtDate(d.stand)}, Kurse und Finanzdaten vom ${fmtDate(d.updated)}. Die Angabe Trade Republic beruht auf den Handelsdaten der LS Exchange, über die Trade Republic handelt. Fehlt sie, ist die Aktie dort nicht unbedingt ausgeschlossen, sie wurde nur noch nicht bestätigt. Börsenplätze laut OpenFIGI. Keine Anlageberatung.</p>`;
+      <p class="footnote">Recherche Stand ${fmtDate(d.stand)}, Kurse und Finanzdaten vom ${fmtDate(d.updated)}. ${esc(appNote)} Keine Anlageberatung.</p>`;
   }
   function renderTrm(d) {
     S.ovTrm = d; queueOverview();
@@ -1819,7 +1833,8 @@
     }
     if (!d) { $("themeBox").innerHTML = `<p class="empty">Die Themen werden beim nächsten täglichen Lauf berechnet.</p>`; $("feedList").innerHTML = ""; $("feedMore").hidden = true; return; }
     // themes
-    $("themeBox").innerHTML = (d.themes || []).map(themeCard).join("") || `<p class="empty">Keine Themen.</p>`;
+    $("themeBox").innerHTML = (d.themes || []).map(themeCard).join("");
+    $("themeHead").hidden = !(d.themes || []).length;
     // feed categories
     const cats = [...new Set(d.items.flatMap((i) => i.cats))];
     $("feedCat").innerHTML = `<option value="">Alle Meldungen</option>` + cats.map((c) => `<option value="${esc(c)}"${S.feedCat === c ? " selected" : ""}>${esc(c)}</option>`).join("");
@@ -2041,7 +2056,9 @@
       const x = Math.max(0, Math.min(panes.length - 1, pos()));
       ind.style.transform = `translateX(${x * 100}%)`;
       const i = Math.floor(x), f = x - i, a = panes[i], b = panes[Math.min(i + 1, panes.length - 1)];
-      const h = a.offsetHeight + (b.offsetHeight - a.offsetHeight) * f;  // height blends between neighbours while swiping
+      // while a swipe is in flight the pager keeps the taller height, so the page never shrinks under the finger and jumps;
+      // once it rests on a pane it takes that pane's exact height
+      const h = f < 0.001 || f > 0.999 ? panes[Math.round(x)].offsetHeight : Math.max(a.offsetHeight, b.offsetHeight);
       if (h > 0) pager.style.height = h + "px";
       const near = Math.round(x);
       tabs.forEach((t, j) => { const on = j === near; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; });
@@ -2057,10 +2074,20 @@
       const top = seg.getBoundingClientRect().top, natural = pager.getBoundingClientRect().top - seg.offsetHeight;
       if (natural < top - 1) window.scrollBy({ top: natural - top, behavior: "instant" });
     }
-    function go(i, smooth = true) {
+    // A tap jumps straight to the pane instead of scrolling through every pane in between. The thumb glides over,
+    // the new pane slides in a little from the side it comes from, so the direction stays readable.
+    function go(i) {
       i = Math.max(0, Math.min(panes.length - 1, i));
-      pager.scrollTo({ left: i * width(), behavior: smooth && !reduce.matches ? "smooth" : "instant" });
-      if (!smooth) { cur = -1; settled(); queue(); }
+      const from = Math.round(pos());
+      if (i === from) return;
+      seg.classList.add("anim");
+      clearTimeout(go.t); go.t = setTimeout(() => seg.classList.remove("anim"), 450);
+      pager.scrollTo({ left: i * width(), behavior: "instant" });
+      const p = panes[i];
+      p.classList.remove("enter-l", "enter-r"); void p.offsetWidth;
+      p.classList.add(i > from ? "enter-r" : "enter-l");
+      p.addEventListener("animationend", () => p.classList.remove("enter-l", "enter-r"), { once: true });
+      paint(); settled();
     }
     pager.addEventListener("scroll", () => { queue(); clearTimeout(settleT); settleT = setTimeout(settled, 120); }, { passive: true });
     if ("onscrollend" in window) pager.addEventListener("scrollend", () => { clearTimeout(settleT); settled(); });
@@ -2069,7 +2096,7 @@
       const g = e.target.closest("[data-go]");
       if (!g || e.target.closest("[data-signal]")) return;
       const i = tabs.findIndex((b) => b.dataset.k === g.dataset.go);
-      if (i >= 0) { go(i); const top = seg.getBoundingClientRect().top + scrollY - (parseFloat(getComputedStyle(seg).top) || 0); if (scrollY > top) window.scrollTo({ top, behavior: reduce.matches ? "instant" : "smooth" }); }
+      if (i >= 0) go(i);
     });
     seg.addEventListener("keydown", (e) => {
       const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
