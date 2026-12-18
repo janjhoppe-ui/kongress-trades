@@ -1331,7 +1331,7 @@
       const c = s.current || { picks: [] };
       const months = (s.history || []).length + 1;
       return `<div class="card paper-card"><div class="paper-head"><div><div class="name">${esc(s.name)}</div><div class="meta">${months} ${months === 1 ? "Monat" : "Monate"} · aktuell gekauft am ${fmtDate(c.opened)}</div></div>
-        <div class="paper-tot"><span class="${cls(s.total - s.spy_total)}">${pct(s.total)}</span><small>S&amp;P 500 ${pct(s.spy_total)}</small></div></div>
+        <div class="paper-tot"><span class="${cls(s.total)}">${pct(s.total)}</span><small>S&amp;P 500 ${pct(s.spy_total)}</small></div></div>
         <ol class="paper-list">${c.picks.map((p) => { const r = p.last / p.entry - 1; return `<li><span class="tk">${esc(p.ticker)}</span><span class="nm">${esc(p.name || "")}</span><span class="${cls(r)}">${pct(r)}</span></li>`; }).join("")}</ol></div>`;
     }).join("");
     $("paperBox").innerHTML = `<p class="footnote" style="margin-top:0">Seit ${fmtDate(d.start)} laufen zwei Depots mit festen Regeln mit, die nachträglich nicht mehr angepasst werden. Jeden Monatsanfang werden zehn Aktien zum Schlusskurs gekauft und zum nächsten Monatsanfang wieder verkauft. Das erste Depot folgt dem aktuellen Modell dieser Seite, das zweite nur den Neukäufen und Aufstockungen der großen Investoren laut 13F. So zeigt sich mit echten zukünftigen Kursen, ob die Signale etwas taugen. Nach wenigen Monaten sagen die Zahlen noch wenig aus.</p><div class="paper-grid">${cards}</div>`;
