@@ -2129,3 +2129,6 @@
   getJSON("data/markets.json").then((m) => { if (m && m.eurusd) S.fx = m.eurusd; else { S.ccy = "USD"; ccySeg && ccySeg.set("USD"); $("ccySeg").hidden = true; } })
     .then(() => setView(startView || "news", { scroll: false }));
 })();
+
+// iOS Safari ignores user-scalable=no for pinch, so pinch gestures are stopped here as well
+["gesturestart", "gesturechange"].forEach((t) => document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
