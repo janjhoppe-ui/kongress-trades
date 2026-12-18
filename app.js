@@ -1235,7 +1235,12 @@
     const tierCls = { stark: "buy", solide: "aib-ok", spekulativ: "aib-spec", "sehr spekulativ": "sell" };
     const lp = (x, cur) => (x == null ? "–" : cur && cur !== "USD" ? nf2.format(x) + " " + (cur === "EUR" ? "€" : cur) : price(x));
     const bar = (c) => `<div class="aib-bar" aria-hidden="true">${PARTS.map(([k, , m]) => `<i class="aib-${k}" style="flex-basis:${(c.parts[k] / 100) * 100}%" title="${k}"></i>`).join("")}</div>`;
-    const where = (c) => `${appChips(c.ticker)}${c.isin ? `<p class="aib-isin">Suche in der App am besten mit der ISIN <b class="mono">${esc(c.isin)}</b></p>` : ""}`;
+    const cp = (label, val) => `<button type="button" class="copy-btn" data-copy="${esc(val)}">${label}</button>`;
+    const where = (c) => {
+      const de = ((c.venues_de || [])[0] || {}).ticker;
+      return `${appChips(c.ticker)}${c.isin ? `<p class="aib-isin">Suche in der App am besten mit der ISIN <b class="mono">${esc(c.isin)}</b></p>` : ""}
+        <div class="copy-row">${cp("Namen kopieren", c.name)}${c.isin ? cp("ISIN kopieren", c.isin) : ""}${cp("Kürzel kopieren", de || c.ticker)}</div>`;
+    };
     const fin = (c) => {
       if (c.cash == null) return `<p>${esc(c.cash_note || "Für diese Firma liegen keine Bilanzdaten bei der SEC vor.")}</p>`;
       const burn = c.ocf == null ? "unbekannt" : c.ocf >= 0 ? `positiv mit ${money(c.ocf)} in zwölf Monaten` : `${money(-c.ocf)} in zwölf Monaten`;
