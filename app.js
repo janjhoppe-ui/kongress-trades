@@ -203,7 +203,7 @@
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
     maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
     krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json")]).then(([m, ind, bt]) => { S.btcInd = ind; S.btcBt = bt; initKrypto(m); }),
-    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; }), getJSON("data/paper_test.json").then((v) => { S.paper = v; }), getJSON("data/newer_test.json").then((v) => { S.newer = v; }), getJSON("data/paper_model.json").then(renderPaperModel), getJSON("data/leverage_test.json").then((v) => { S.lev = v; }), getJSON("data/short_test.json").then((v) => { S.shortT = v; }), getJSON("data/extension_test.json").then((v) => { S.ext = v; }), getJSON("data/tech_test.json").then((v) => { S.techT = v; }), getJSON("data/tr_momentum.json").then(renderTrm)])
+    empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; }), getJSON("data/paper_test.json").then((v) => { S.paper = v; }), getJSON("data/newer_test.json").then((v) => { S.newer = v; }), getJSON("data/paper_model.json").then(renderPaperModel), getJSON("data/leverage_test.json").then((v) => { S.lev = v; }), getJSON("data/short_test.json").then((v) => { S.shortT = v; }), getJSON("data/extension_test.json").then((v) => { S.ext = v; }), getJSON("data/tech_test.json").then((v) => { S.techT = v; }), getJSON("data/tr_momentum.json").then(renderTrm), getJSON("data/ai_biotech.json").then(renderAiBio)])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
   };
   const ensure = (view) => (S.loaded[view] = S.loaded[view] || loaders[view]());
@@ -1207,6 +1207,70 @@
       <p class="footnote">Netto Kaufanteil je Branche, also Käufe minus Verkäufe geteilt durch das gesamte Volumen. Grün heißt, es wird überwiegend gekauft, rot heißt, es wird überwiegend verkauft. Je kräftiger die Farbe, desto eindeutiger und größer das Volumen. Kongress zählt Meldungen der letzten 90 Tage nach Mitte der Betragsspanne, Insider die Käufe und ungeplanten Verkäufe der letzten 60 Tage, Investoren die Veränderungen im letzten 13F Quartal ohne JPMorgan und Renaissance.</p>`;
   }
 
+  function renderAiBio(d) {
+    const box = $("aiBioBox");
+    if (!box) return;
+    if (!d || !(d.companies || []).length) { box.innerHTML = `<p class="empty">Die Auswertung wird beim nächsten Lauf erstellt.</p>`; return; }
+    const PARTS = [["ki", "KI Plattform", 15], ["daten", "Eigene Daten", 15], ["partner", "Partner", 15], ["reife", "Pipeline", 15], ["reichweite", "Reichweite", 15], ["barwert", "Barmittel", 10], ["signale", "Signale", 15]];
+    const tierCls = { stark: "buy", solide: "aib-ok", spekulativ: "aib-spec", "sehr spekulativ": "sell" };
+    const lp = (x, cur) => (x == null ? "–" : cur && cur !== "USD" ? nf2.format(x) + " " + (cur === "EUR" ? "€" : cur) : price(x));
+    const bar = (c) => `<div class="aib-bar" aria-hidden="true">${PARTS.map(([k, , m]) => `<i class="aib-${k}" style="flex-basis:${(c.parts[k] / 100) * 100}%" title="${k}"></i>`).join("")}</div>`;
+    const where = (c) => {
+      const de = c.venues_de || [];
+      const tr = c.trade_republic === true ? `<span class="pill buy">Trade Republic</span>` : `<span class="pill swap">Trade Republic nicht bestätigt</span>`;
+      const deTxt = de.length ? de.map((v) => `${esc(v.venue)} (${esc(v.ticker)})`).join(", ") : "kein deutscher Börsenplatz bei OpenFIGI gefunden, über Broker mit US Zugang handelbar";
+      return `<p><b>Heimatbörse</b> ${esc(c.market)} unter ${esc(c.ticker)}${c.isin ? `, ISIN ${esc(c.isin)}` : ""}</p><p><b>In Deutschland</b> ${deTxt}</p><p>${tr}</p>`;
+    };
+    const fin = (c) => {
+      if (c.cash == null) return `<p>${esc(c.cash_note || "Für diese Firma liegen keine Bilanzdaten bei der SEC vor.")}</p>`;
+      const burn = c.ocf == null ? "unbekannt" : c.ocf >= 0 ? `positiv mit ${money(c.ocf)} in zwölf Monaten` : `${money(-c.ocf)} in zwölf Monaten`;
+      return `<p>Barmittel und Wertpapiere ${money(c.cash)} zum ${fmtDate(c.cash_asof)}. Geldverbrauch aus dem Geschäft ${burn}.${c.runway != null ? ` Das Geld reicht rechnerisch etwa ${nf1.format(c.runway)} Jahre.` : ""}${c.cap ? ` Börsenwert ${money(c.cap)}, die Barmittel entsprechen ${nf0.format((c.cash_ratio || 0) * 100)} % davon.` : ""}</p>`;
+    };
+    const sig = (c) => {
+      const x = c.signals || {}, out = [];
+      if (x.above_200) out.push("Kurs über der 200 Tage Linie");
+      if (x.pnf_buy) out.push("Point and Figure Kaufsignal");
+      (x.insider || []).forEach((t) => out.push(`Insiderkauf ${esc(t.name || "")} über ${money(t.value)} am ${fmtDate(t.filed)}`));
+      return out.length ? out.join(", ") : (c.history_days < 200 ? "Zu kurze Kurshistorie für die technischen Signale." : "Derzeit kein Signal.");
+    };
+    const row = (c, i) => `<li class="aib-item"><details><summary>
+        <span class="aib-rank">${i + 1}</span>
+        <div class="aib-main"><div class="top"><span class="tk">${esc(c.ticker)}</span><span class="asset">${esc(c.name)}</span></div>
+          ${bar(c)}
+          <div class="sub">${esc(c.group)} · ${esc(c.country)} · ${lp(c.price, c.currency)}${c.r1y != null ? ` · 1 Jahr ${pct(c.r1y)}` : ""}</div></div>
+        <div class="aib-score"><b>${c.score}</b><span class="pill ${tierCls[c.tier] || "swap"}">${esc(c.tier)}</span></div>
+      </summary>
+      <div class="aib-body">
+        <table class="aib-pts"><tbody>${PARTS.map(([k, n, m]) => `<tr><td>${n}</td><td><span class="aib-mini"><i class="aib-${k}" style="width:${(c.parts[k] / m) * 100}%"></i></span></td><td>${c.parts[k]} von ${m}</td></tr>`).join("")}</tbody></table>
+        <h4>Was die Firma macht</h4><p>${esc(c.what)}</p>
+        <h4>KI und Daten</h4><p>${esc(c.ai)}</p>
+        <h4>Partner</h4><p>${esc(c.partners)}</p>
+        <h4>Pipeline</h4><p>${esc(c.pipeline)}</p>
+        <h4>Finanzen</h4>${fin(c)}
+        <h4>Signale</h4><p>${sig(c)}</p>
+        <h4>Risiko</h4><p>${esc(c.risk)}</p>
+        <h4>Wo handelbar</h4>${where(c)}
+        ${(c.sources || []).length ? `<p class="aib-src">Quellen ${c.sources.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(", ")}</p>` : ""}
+      </div></details></li>`;
+    const cs = d.companies;
+    const top = cs.filter((c) => c.tier === "stark" || c.tier === "solide").length;
+    box.innerHTML = `<div class="card note-card"><p>Diese Liste sammelt kleinere börsennotierte Firmen, die Biotechnologie mit künstlicher Intelligenz verbinden und eigene große Datenbestände aufbauen. Sie könnten profitieren, wenn Pharmakonzerne und KI Labore weiter viel Geld für gute biologische Daten zahlen. Die Punkte zeigen, wie gut eine Firma dafür aufgestellt ist. Sie sind keine Kursprognose. ${top} von ${cs.length} Firmen erreichen mindestens die Stufe solide.</p></div>
+      <div class="aib-legend">${PARTS.map(([k, n, m]) => `<span><i class="aib-${k}"></i>${n} ${m}</span>`).join("")}</div>
+      <ol class="list aib-list card">${cs.map(row).join("")}</ol>
+      <h3 class="section-head">So entstehen die Punkte</h3>
+      <div class="card note-card"><p>Höchstens 100 Punkte. 60 Punkte stammen aus der Recherche und werden von Hand vergeben, je bis zu 15 für die Stärke der KI Plattform, für eigene und schwer kopierbare Daten, für zahlende Pharmapartner und für die Reife der Wirkstoffe. 25 Punkte kommen täglich aus den Pflichtmeldungen bei der SEC. Eine Reichweite der Barmittel ab drei Jahren bringt 15 Punkte, zwei bis drei Jahre 12, ein bis zwei Jahre 7 und weniger als ein Jahr 2. Bis zu 10 Punkte gibt es, wenn Barmittel einen großen Teil des Börsenwerts decken. Die letzten 15 Punkte sind Signale, je 5 für einen Kurs über der 200 Tage Linie, ein Point and Figure Kaufsignal und einen Insiderkauf ab 100.000 $ in den letzten 95 Tagen. Ab 70 Punkten gilt eine Firma als stark, ab 55 als solide, ab 40 als spekulativ und darunter als sehr spekulativ.</p></div>
+      <h3 class="section-head">Warum diese Auswahl</h3>
+      <div class="card note-card aib-why">
+        <p><b>Daten sind der Engpass.</b> Gute KI Modelle für die Wirkstoffsuche brauchen große Mengen sauberer Labordaten, die es öffentlich kaum gibt. Pharmakonzerne schlossen allein im ersten Halbjahr 2026 rund 40 Plattformverträge mit KI Biotechs und zahlten dabei im Median etwa 62 Mio. $ im Voraus. Auch KI Labore wie Anthropic bemühen sich inzwischen um Biotechdaten. Wer große eigene Datensätze erzeugt, hat deshalb ein Gut, das sich lizenzieren lässt.</p>
+        <p><b>KI hilft bisher vor allem früh.</b> Laut der Auswertung von Jayatunga und Kollegen aus dem Jahr 2024 bestanden 80 bis 90 % der KI entdeckten Wirkstoffe die Phase 1, deutlich mehr als der historische Schnitt. In Phase 2 lag die Quote mit etwa 40 % aber nur auf dem üblichen Niveau. Die Technik macht die Suche schneller, garantiert aber keine Wirksamkeit.</p>
+        <p><b>Geld entscheidet über das Überleben.</b> Bei kleinen Biotechs bewegen Barmittel und Reichweite den Kurs stärker als die Wissenschaft. Firmen mit höchstens sechs Monaten Reichweite fielen nach einer Kapitalerhöhung im Median um 24 %. Von den Firmen, die unter ihrem Barwert notierten, erholten sich nur etwa 30 %. Deshalb fließen Reichweite und Barmittel mit 25 Punkten ein.</p>
+        <p><b>Eigener Test.</b> Insiderkäufe in Biotechfirmen liefen auf dieser Seite seit 2015 mit durchschnittlich +2,5 % gegenüber +1,7 % bei anderen Branchen kaum besser, der Unterschied ist statistisch nicht gesichert. Extreme Ausreißer waren aber doppelt so häufig, 11 % der Fälle stiegen um mehr als 50 % und 15 % fielen um mehr als 30 %.</p>
+        <p><b>Vorsicht vor der Blase.</b> Viele KI Biotechs sind seit ihren Höchstständen um 70 bis 90 % gefallen, obwohl die Technik besser wurde. Wer hier investiert, sollte die Firmen breit streuen, nur einen kleinen Teil des Vermögens einsetzen und mit Totalverlusten einzelner Werte rechnen.</p>
+        <p class="aib-src">Quellen <a href="https://bcg.com/publication/2024/how-successful-are-ai-discovered-drugs-in-clinical-trials-a-first-analysis-and-emerging-lessons" target="_blank" rel="noopener">Jayatunga und andere bei BCG</a>, <a href="https://kirschbaumdevelopment.com/signal/life-sciences-pharma-ai-q2-2026" target="_blank" rel="noopener">Pharma und KI im zweiten Quartal 2026</a>, <a href="https://intuitionlabs.ai/articles/pharma-ai-data-licensing-deal-structures" target="_blank" rel="noopener">Datenlizenzen in der Pharmabranche</a>, <a href="https://finance.yahoo.com/technology/ai/articles/anthropic-wants-biotech-data-industry-193756814.html" target="_blank" rel="noopener">Anthropic und Biotechdaten</a>, <a href="https://medicinetomarket.com/biotechs-trading-below-enterprise-value-zombies-comebacks-and-caution-ahead/" target="_blank" rel="noopener">Biotechs unter Barwert</a>, <a href="https://bioradar.io/biotech-stocks-to-avoid/" target="_blank" rel="noopener">Bioradar zu Kapitalerhöhungen</a></p>
+      </div>
+      ${(d.excluded || []).length ? `<h3 class="section-head">Bewusst nicht aufgenommen</h3><div class="card note-card">${d.excluded.map((x) => `<p><b>${esc(x.name)}</b> ${esc(x.why)}</p>`).join("")}</div>` : ""}
+      <p class="footnote">Recherche Stand ${fmtDate(d.stand)}, Kurse und Finanzdaten vom ${fmtDate(d.updated)}. Die Angabe Trade Republic beruht auf den Handelsdaten der LS Exchange, über die Trade Republic handelt. Fehlt sie, ist die Aktie dort nicht unbedingt ausgeschlossen, sie wurde nur noch nicht bestätigt. Börsenplätze laut OpenFIGI. Keine Anlageberatung.</p>`;
+  }
   function renderTrm(d) {
     const box = $("trmBox");
     if (!box) return;
