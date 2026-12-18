@@ -44,7 +44,7 @@ def derive(codes, on_ls, foreign_home=False):
     exch = codes - {"GR"}
     any_de = bool(codes) or bool(on_ls)
     return {
-        "tr": True if on_ls else None,
+        "tr": True if on_ls else None,  # LS Exchange list: likely, not certain
         "scalable": bool(codes & {"GY", "GM", "GI"}),
         "zero": "GM" in codes,
         "smart": bool(exch) or bool(on_ls),
@@ -54,6 +54,7 @@ def derive(codes, on_ls, foreign_home=False):
 
 def main():
     isins, ls_tickers = ls_sets()
+    excl = set(load("tr_exclude.json", {}).get("tickers", {}))
     ci = load("company_info.json", {})
     out = {}
 
@@ -78,6 +79,8 @@ def main():
             if tk and tk not in out:
                 out[tk] = derive([], on_ls(tk, None))
 
+    for tk in excl & set(out):
+        out[tk]["tr"] = False
     doc = {"updated": dt.date.today().isoformat(), "ls_checked": isins is not None, "tickers": out}
     (DATA / "apps.json").write_text(json.dumps(doc, ensure_ascii=False, separators=(",", ":")))
     n = len(out)

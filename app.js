@@ -1132,19 +1132,19 @@
     const a = (S.apps || {})[tk];
     if (!a) return null;
     const out = [];
-    if (a.tr) out.push({ n: "Trade Republic", s: "Trade Republic", sure: true });
+    if (a.tr) out.push({ n: "Trade Republic wahrscheinlich", s: "Trade Republic" });
     if (a.scalable) out.push({ n: "Scalable Capital", s: "Scalable" });
     if (a.smart) out.push({ n: "Smartbroker+", s: "Smartbroker+" });
     if (a.zero) out.push({ n: "finanzen.net zero", s: "finanzen.net zero" });
     out.push({ n: a.banks === "de" ? APPS_BANKS : a.banks === "abroad" ? APPS_BANKS + " über die Heimatbörse" : APPS_BANKS + " über die US Börse", s: "Banken", bank: a.banks });
-    return { list: out, trMissing: !a.tr && S.appsChecked };
+    return { list: out, trMissing: a.tr == null && S.appsChecked, trNo: a.tr === false };
   }
   function appChips(tk) {
     const r = appList(tk);
     if (!r) return `<span class="app-none">Keine Angaben zu Apps gefunden.</span>`;
-    return `<div class="app-chips">${r.list.map((x) => `<span class="app-chip${x.sure ? " sure" : ""}${x.bank && x.bank !== "de" ? " far" : ""}">${x.sure ? "✓ " : ""}${esc(x.n)}</span>`).join("")}${r.trMissing ? `<span class="app-chip miss">Trade Republic nicht gefunden</span>` : ""}</div>`;
+    return `<div class="app-chips">${r.list.map((x) => `<span class="app-chip${x.sure ? " sure" : ""}${x.bank && x.bank !== "de" ? " far" : ""}">${x.sure ? "✓ " : ""}${esc(x.n)}</span>`).join("")}${r.trMissing ? `<span class="app-chip miss">Trade Republic nicht gefunden</span>` : ""}${r.trNo ? `<span class="app-chip no">Nicht bei Trade Republic</span>` : ""}</div>`;
   }
-  const appNote = `Trade Republic ist geprüft, denn die App handelt nur über die LS Exchange, und die Aktie taucht in deren Handelsdaten auf. Die übrigen Apps sind aus den deutschen Börsenplätzen abgeleitet. Scalable Capital nutzt Xetra, gettex und die Börse Hannover, finanzen.net zero nur gettex, Smartbroker+ alle deutschen Börsen. Vor dem Kauf lohnt ein kurzer Blick in die Suche der App.`;
+  const appNote = `Keine dieser Angaben ist direkt in den Apps geprüft. Trade Republic handelt nur über die LS Exchange. Taucht die Aktie in deren Handelsdaten auf, ist sie dort wahrscheinlich handelbar, die LS Exchange führt aber mehr Aktien als die App. Fehlt eine Aktie nachweislich, steht das ausdrücklich da. Die übrigen Apps sind aus den deutschen Börsenplätzen abgeleitet. Scalable Capital nutzt Xetra, gettex und die Börse Hannover, finanzen.net zero nur gettex, Smartbroker+ alle deutschen Börsen. Vor dem Kauf lohnt ein kurzer Blick in die Suche der App.`;
   const companyLine = (tk) => {
     const c = (S.company || {})[tk];
     if (!c) return "";
@@ -1306,7 +1306,7 @@
       <h3 class="section-head">Offene Positionen</h3>
       <ol class="list trades">${open.length ? open.map((x) => row(x, false)).join("") : `<li class="empty">Derzeit keine offene Position.</li>`}</ol>
       ${done.length ? `<h3 class="section-head">Verkauft</h3><ol class="list trades">${done.slice().reverse().map((x) => row(x, true)).join("")}</ol>` : ""}
-      ${(d.skipped || []).length ? `<p class="footnote">Nicht bei Trade Republic handelbar und deshalb ausgelassen sind derzeit ${d.skipped.map((x) => esc(x.ticker)).join(", ")}. Als handelbar gilt eine Aktie, wenn sie seit dem Start an der LS Exchange gehandelt wurde, über die Trade Republic handelt.</p>` : ""}
+      ${(d.skipped || []).length ? `<p class="footnote">Nicht bei Trade Republic handelbar und deshalb ausgelassen sind derzeit ${d.skipped.map((x) => esc(x.ticker)).join(", ")}. Als handelbar gilt eine Aktie, wenn sie seit dem Start an der LS Exchange gehandelt wurde, über die Trade Republic handelt. Die LS Exchange führt aber mehr Aktien als die App. Aktien, die in der App nachweislich fehlen, werden deshalb von Hand ausgeschlossen. UPBD wurde am 18.12.2026 so nachträglich aus dem Depot genommen und der Verlauf ohne UPBD neu berechnet.</p>` : ""}
       <p class="footnote">Nach wenigen Wochen sagt das Ergebnis noch nichts aus. Im Backtest hielt diese Regel im Schnitt nur etwa 5 Aktien gleichzeitig, einzelne Kursbewegungen entscheiden also viel. Stand ${fmtDate((d.updated || "").slice(0, 10))}.</p>`;
   }
   function renderPaperModel(d) {

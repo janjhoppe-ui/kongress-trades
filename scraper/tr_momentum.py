@@ -95,6 +95,10 @@ def main():
     st_ = json.loads(OUT.read_text()) if OUT.exists() else {
         "name": "Momentum Trade Republic", "start": today, "hold": HOLD, "cost": COST, "positions": [], "closed": [], "nav": [], "bench": {}, "skipped": []}
     tr = tradable()
+    try:  # stocks the LS list shows but the app itself does not offer, kept by hand
+        tr -= set(json.loads((DATA / "tr_exclude.json").read_text()).get("tickers", {}))
+    except (OSError, ValueError):
+        pass
     if len(tr) < 300:
         log("Trade Republic list too small, no new purchases today")
         tr = None

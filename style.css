@@ -861,3 +861,4 @@ html, body { overscroll-behavior-x: none; }
 .co-apps-row .co-src { margin: 8px 0 0; }
 .co-apps { color: var(--label); font-weight: 550; }
 .aib-isin { margin-top: 8px !important; color: var(--label-2); font-size: .875rem; }
+.app-chip.no { color: var(--red); background: color-mix(in srgb, var(--red-dot) 14%, transparent); }
