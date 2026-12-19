@@ -139,6 +139,9 @@ def valuation(rows):
                    "lines": [0, 0.25, 0.5, 0.75], "history": thin(nupl), "pct": True,
                    "text": "Anteil des Marktwerts, der aus nicht realisierten Buchgewinnen besteht. Unter null sitzen die Halter im Schnitt auf Verlusten, "
                            "über 75 % herrschte bisher Euphorie."}
+    # trend signals as tested in scraper/literature_test.py (time series momentum)
+    if len(px) > 366:
+        out["_trend"] = {"r365": round(px[-1] / px[-366] - 1, 4), "sma200": round(ma[-1]), "B1": px[-1] > px[-366], "B2": px[-1] > ma[-1]}
     out["_price"] = rows[-1][1]
     out["_asof"] = rows[-1][0]
     return out
@@ -267,12 +270,13 @@ def fear_greed():
 
 
 def main():
-    ind, price, asof = {}, None, None
+    ind, price, asof, trend = {}, None, None, None
     for name, fn in (("coinmetrics", lambda: valuation(coinmetrics())), ("deribit", derivatives), ("hash", hash_ribbons),
                      ("stable", stablecoins), ("fng", fear_greed)):
         try:
             r = fn()
             price, asof = r.pop("_price", price), r.pop("_asof", asof)
+            trend = r.pop("_trend", trend)
             ind.update(r)
             log(name, "ok", list(r))
         except Exception as e:  # keep the other indicators if one source fails
@@ -284,7 +288,7 @@ def main():
     order = ["mvrv_z", "nupl", "mayer", "funding", "basis", "hash", "stable", "fng"]
     ind = {k: ind[k] for k in order if k in ind}
     count = {t: sum(1 for v in ind.values() if v["tone"] == t) for t in ("good", "neutral", "warn", "bad")}
-    out = {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "asof": asof, "price": price, "count": count, "indicators": ind}
+    out = {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "asof": asof, "price": price, "count": count, "trend": trend, "indicators": ind}
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
     for k, v in ind.items():
         log(f"{k:8} {v['display']:>16}  {v['tone']:7} {v['label']}")
