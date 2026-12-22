@@ -174,7 +174,7 @@ def yahoo_earnings(day, watch):
             ys.headers.update({"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"})
             ys.get("https://fc.yahoo.com", timeout=20, allow_redirects=True)
             ys.crumb = ys.get("https://query2.finance.yahoo.com/v1/test/getcrumb", timeout=20).text.strip()
-            if not ys.crumb or "<" in ys.crumb:
+            if not re.fullmatch(r"[\w./-]{5,20}", ys.crumb or ""):  # Yahoo answers "Too Many Requests" instead of a crumb
                 log("Yahoo ohne Crumb")
                 return None
             yahoo_earnings.session = ys
