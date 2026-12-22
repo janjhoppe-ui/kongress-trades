@@ -1,19 +1,24 @@
 {
- "updated": "2026-12-22T11:19:59+00:00",
+ "updated": "2026-12-22T11:23:33+00:00",
  "fed": {
   "lower": 4.0,
   "upper": 4.25,
   "since": "2026-12-10",
   "prev_lower": 3.75,
-  "prev_upper": 4.0
+  "prev_upper": 4.0,
+  "asof": "2026-12-18"
  },
  "ecb": {
-  "deposit": 2.75,
-  "mro": 2.9,
-  "since": "2026-12-23",
-  "prev_deposit": 2.5
+  "deposit": 2.5,
+  "mro": 2.65,
+  "since": "2026-09-16",
+  "prev_deposit": 2.25,
+  "asof": "2026-12-22"
  },
- "sources": {},
+ "sources": {
+  "fed": "Federal Reserve Bank of New York",
+  "ecb": "Statistisches Datenportal der EZB"
+ },
  "fed_meetings": [
   {
    "date": "2026-12-09",
