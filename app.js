@@ -689,6 +689,7 @@
     box.innerHTML = `<div class="rate-grid">
       ${tile("Fed", "Zielspanne Federal Funds Rate", `${nf2.format(f.lower)} bis ${pc(f.upper)}`, move(f.upper, f.prev_upper), f.since, r.fed_meetings || [])}
       ${tile("EZB", `Einlagensatz · Hauptrefinanzierungssatz ${pc(e.mro)}`, pc(e.deposit), move(e.deposit, e.prev_deposit), e.since, r.ecb_meetings || [])}</div>
+      ${e.announced ? `<p class="rate-note">Die EZB hat am ${fmtDate(e.announced.decided)} beschlossen, den Einlagensatz auf ${pc(e.announced.deposit)} und den Hauptrefinanzierungssatz auf ${pc(e.announced.mro)} anzuheben. Das gilt ab ${fmtDate(e.announced.from)}.</p>` : ""}
       <p class="footnote">Der Einlagensatz ist der Zins, den Banken für Geld bei der EZB bekommen, und steuert die kurzfristigen Zinsen im Euroraum. Die Fed legt eine Zielspanne für den Zins fest, zu dem sich Banken über Nacht Geld leihen. Uhrzeiten in deutscher Zeit, bei der Fed die Veröffentlichung der Entscheidung, bei der EZB die Bekanntgabe vor der Pressekonferenz. Quelle ${esc([r.sources && r.sources.fed, r.sources && r.sources.ecb].filter(Boolean).join(" und ") || "Fed und EZB")}, die Termine aus den Kalendern beider Notenbanken.</p>`;
   }
   function initKrypto(d) {

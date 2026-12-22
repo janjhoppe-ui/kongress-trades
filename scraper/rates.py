@@ -38,6 +38,10 @@ FALLBACK = {
 }
 
 
+# decisions already announced but not yet in force; shown until the data source carries the new rate
+ANNOUNCED = {"ecb": {"deposit": 2.75, "mro": 2.90, "from": "2026-12-23", "decided": "2026-12-17"}}
+
+
 def log(*a):
     print(*a, file=sys.stderr, flush=True)
 
@@ -102,6 +106,8 @@ def main():
         log("EZB", ecb_)
     except (requests.RequestException, ValueError, KeyError) as e:
         log("EZB nicht erreichbar, behalte", ecb_, e)
+    a = ANNOUNCED.get("ecb")
+    ecb_["announced"] = a if a and a["from"] > (ecb_.get("asof") or "") and a["deposit"] != ecb_.get("deposit") else None
     out = {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "fed": fed, "ecb": ecb_, "sources": src,
            "fed_meetings": meetings(FED_MEETINGS, "14:00", NY, FED_NOTES), "ecb_meetings": meetings(ECB_MEETINGS, "14:15", DE)}
     OUT.write_text(json.dumps(out, ensure_ascii=False, indent=1))

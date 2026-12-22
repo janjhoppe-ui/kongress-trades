@@ -923,3 +923,4 @@ table.bt.trend-tbl th:last-child, table.bt.trend-tbl td:last-child { padding-rig
 .rate-more i { font-style: normal; color: var(--label-3); }
 @media (max-width: 760px) { .mlist, .rate-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .m-chips button, .mrow { transition: none; } }
+.rate-note { margin: 10px 2px 0; font-size: .875rem; color: var(--label); background: color-mix(in srgb, var(--blue) 9%, var(--card)); border-radius: 12px; padding: 10px 14px; }

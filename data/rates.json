@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-22T11:23:33+00:00",
+ "updated": "2026-12-22T11:24:07+00:00",
  "fed": {
   "lower": 4.0,
   "upper": 4.25,
@@ -13,7 +13,13 @@
   "mro": 2.65,
   "since": "2026-09-16",
   "prev_deposit": 2.25,
-  "asof": "2026-12-22"
+  "asof": "2026-12-22",
+  "announced": {
+   "deposit": 2.75,
+   "mro": 2.9,
+   "from": "2026-12-23",
+   "decided": "2026-12-17"
+  }
  },
  "sources": {
   "fed": "Federal Reserve Bank of New York",
