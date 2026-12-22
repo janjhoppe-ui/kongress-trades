@@ -17,6 +17,8 @@ MARKETS = [
     ("^IXIC", "Nasdaq Composite", "Index", "Punkte"),
     ("GC=F", "Gold", "Rohstoff", "$ je Feinunze"),
     ("SI=F", "Silber", "Rohstoff", "$ je Feinunze"),
+    ("BZ=F", "Öl Brent", "Rohstoff", "$ je Barrel"),
+    ("CL=F", "Öl WTI", "Rohstoff", "$ je Barrel"),
     ("BTC-USD", "Bitcoin", "Kryptowährung", "$"),
     ("ETH-USD", "Ethereum", "Kryptowährung", "$"),
 ]

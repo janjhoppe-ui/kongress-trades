@@ -665,7 +665,7 @@
     S.markets = d;
     if (!d || !d.markets.length) { subtitles.maerkte = "Noch keine Kursdaten vorhanden"; return; }
     subtitles.maerkte = updatedText(d.updated, " · tägliche Aktualisierung");
-    $("mNote").textContent = "Kurse von Yahoo Finance. Indizes in Punkten, Gold und Silber als Terminkontrakt je Feinunze in US Dollar, Kryptowährungen in US Dollar. Die Kurse werden einmal täglich am Morgen aktualisiert und zeigen den letzten Schlusskurs, bei Kryptowährungen den Stand am Morgen. Zum Abfahren des Diagramms mit dem Finger oder der Maus über die Kurve fahren.";
+    $("mNote").textContent = "Kurse von Yahoo Finance. Indizes in Punkten, Gold und Silber als Terminkontrakt je Feinunze in US Dollar, Öl als Terminkontrakt je Barrel (159 Liter) in US Dollar, Brent für die Nordsee und WTI für die USA, Kryptowährungen in US Dollar. Die Kurse werden einmal täglich am Morgen aktualisiert und zeigen den letzten Schlusskurs, bei Kryptowährungen den Stand am Morgen. Zum Abfahren des Diagramms mit dem Finger oder der Maus über die Kurve fahren.";
     renderMarketGrid(); renderMarketDetail(); renderRotation();
   }
   function initKrypto(d) {
