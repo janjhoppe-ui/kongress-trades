@@ -186,6 +186,9 @@ def yahoo_earnings(day, watch):
                                                           {"operator": "eq", "operands": ["region", "us"]}]},
                 "offset": 0, "size": 100}
         r = ys.post("https://query1.finance.yahoo.com/v1/finance/visualization", params={"crumb": ys.crumb, "lang": "en-US", "region": "US"}, json=body, timeout=20)
+        if not r.ok or not r.text.lstrip().startswith("{"):
+            log("Yahoo Quartalszahlen", day, "HTTP", r.status_code, r.text[:160].replace("\n", " "), "Crumb", len(ys.crumb))
+            return None
         doc = r.json()["finance"]["result"][0]["documents"][0]
     except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as e:
         log("Yahoo Quartalszahlen", day, e)
