@@ -866,3 +866,16 @@ html, body { overscroll-behavior-x: none; }
 /* No zooming: a double tap never zooms, form fields never trigger the iOS focus zoom */
 html { touch-action: manipulation; }
 input, select, textarea { font-size: max(16px, 1em); }
+
+/* Trendsignal Bitcoin: Tabelle bleibt in der Karte */
+.btc-trend .trend-scroll { margin-top: 8px; overflow-x: auto; overscroll-behavior-x: contain; }
+.btc-trend .trend-tbl { width: 100%; }
+.btc-trend .trend-tbl td { white-space: nowrap; }
+.btc-trend .trend-tbl th[scope="row"] { white-space: normal; }
+table.bt.trend-tbl { min-width: 0; }
+table.bt.trend-tbl tbody th { min-width: 0; }
+table.bt.trend-tbl th:first-child, table.bt.trend-tbl td:first-child { padding-left: 0; }
+table.bt.trend-tbl th:last-child, table.bt.trend-tbl td:last-child { padding-right: 0; }
+@media (max-width: 600px) { .btc-trend .t-wide { display: none; } table.bt.trend-tbl th, table.bt.trend-tbl td { padding-left: 6px; padding-right: 6px; } }
+.oi-svg text.oi-wall { paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+.btc-trend .trend-tbl td .bt-sub { white-space: nowrap; }
