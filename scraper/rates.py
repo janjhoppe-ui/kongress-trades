@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Key interest rates of the Fed and the ECB and the dates of their next rate decisions.
 
-Rates: FRED (upper and lower bound of the federal funds target range, DFEDTARU and DFEDTARL) and the
+Rates: the New York Fed (target range of the federal funds rate, published with the daily EFFR) and the
 ECB data portal (deposit facility rate and main refinancing rate). If a source does not answer, the
 last values in data/rates.json stay. Meeting dates are the official calendars of both central banks;
 the Fed calls its dates tentative until the preceding meeting confirms them.
@@ -42,17 +42,19 @@ def log(*a):
     print(*a, file=sys.stderr, flush=True)
 
 
-def fred(series):
-    r = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv", params={"id": series, "cosd": "2022-01-01"}, headers=UA, timeout=20)
+def nyfed():
+    """Target range of the federal funds rate per day, from the EFFR history of the New York Fed."""
+    r = requests.get("https://markets.newyorkfed.org/api/rates/unsecured/effr/last/400.json", headers=UA, timeout=30)
     r.raise_for_status()
-    rows = [(d, float(v)) for d, v in csv.reader(io.StringIO(r.text)) if d[:1].isdigit() and v not in (".", "")]
+    rows = sorted((x["effectiveDate"], (float(x["targetRateFrom"]), float(x["targetRateTo"]))) for x in r.json()["refRates"])
     if len(rows) < 10:
-        raise ValueError("FRED liefert zu wenige Werte")
+        raise ValueError("New York Fed liefert zu wenige Werte")
     return rows
 
 
 def ecb(key):
-    r = requests.get(f"https://data-api.ecb.europa.eu/service/data/FM/{key}", params={"format": "csvdata", "startPeriod": "2022-01-01"}, headers=UA, timeout=20)
+    start = (dt.date.today() - dt.timedelta(days=500)).isoformat()
+    r = requests.get(f"https://data-api.ecb.europa.eu/service/data/FM/{key}", params={"format": "csvdata", "detail": "dataonly", "startPeriod": start}, headers=UA, timeout=40)
     r.raise_for_status()
     rows = [(x["TIME_PERIOD"], float(x["OBS_VALUE"])) for x in csv.DictReader(io.StringIO(r.text)) if x.get("OBS_VALUE")]
     if len(rows) < 10:
@@ -85,14 +87,12 @@ def main():
     ecb_ = dict(old.get("ecb") or FALLBACK["ecb"])
     src = dict(old.get("sources") or {})
     try:
-        up, lo = fred("DFEDTARU"), fred("DFEDTARL")
-        u, since, pu = last_change(up)
-        lmap = dict(lo)
-        fed = {"lower": lmap.get(up[-1][0], u - 0.25), "upper": u, "since": since, "prev_upper": pu,
-               "prev_lower": (pu - 0.25) if pu is not None else None, "asof": up[-1][0]}
-        src["fed"] = "FRED, Federal Reserve Bank of St. Louis"
+        rows = nyfed()
+        (lo, up), since, prev = last_change(rows)
+        fed = {"lower": lo, "upper": up, "since": since, "prev_lower": prev[0] if prev else None, "prev_upper": prev[1] if prev else None, "asof": rows[-1][0]}
+        src["fed"] = "Federal Reserve Bank of New York"
         log("Fed", fed)
-    except (requests.RequestException, ValueError) as e:
+    except (requests.RequestException, ValueError, KeyError, TypeError) as e:
         log("Fed nicht erreichbar, behalte", fed, e)
     try:
         dfr, mro = ecb("D.U2.EUR.4F.KR.DFR.LEV"), ecb("D.U2.EUR.4F.KR.MRR_FR.LEV")
