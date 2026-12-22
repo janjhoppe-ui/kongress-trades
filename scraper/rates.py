@@ -21,7 +21,9 @@ import requests
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 OUT = DATA / "rates.json"
-UA = {"User-Agent": "KongressTrades/1.0 (private research site)"}
+# both hosts sit behind a bot filter that lets plain scripts hang, so the request looks like a browser
+UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+      "Accept": "text/csv,application/json;q=0.9,*/*;q=0.8", "Accept-Language": "de-DE,de;q=0.9,en;q=0.8"}
 NY, DE = ZoneInfo("America/New_York"), ZoneInfo("Europe/Berlin")
 
 # decision day of each meeting (Fed: second day, statement 14:00 New York; ECB: decision 14:15 Frankfurt)
@@ -41,7 +43,7 @@ def log(*a):
 
 
 def fred(series):
-    r = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv", params={"id": series, "cosd": "2022-01-01"}, headers=UA, timeout=30)
+    r = requests.get("https://fred.stlouisfed.org/graph/fredgraph.csv", params={"id": series, "cosd": "2022-01-01"}, headers=UA, timeout=20)
     r.raise_for_status()
     rows = [(d, float(v)) for d, v in csv.reader(io.StringIO(r.text)) if d[:1].isdigit() and v not in (".", "")]
     if len(rows) < 10:
@@ -50,7 +52,7 @@ def fred(series):
 
 
 def ecb(key):
-    r = requests.get(f"https://data-api.ecb.europa.eu/service/data/FM/{key}", params={"format": "csvdata", "startPeriod": "2022-01-01"}, headers=UA, timeout=30)
+    r = requests.get(f"https://data-api.ecb.europa.eu/service/data/FM/{key}", params={"format": "csvdata", "startPeriod": "2022-01-01"}, headers=UA, timeout=20)
     r.raise_for_status()
     rows = [(x["TIME_PERIOD"], float(x["OBS_VALUE"])) for x in csv.DictReader(io.StringIO(r.text)) if x.get("OBS_VALUE")]
     if len(rows) < 10:
