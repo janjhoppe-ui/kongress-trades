@@ -66,15 +66,26 @@ def log(*a):
     print(*a, file=sys.stderr, flush=True)
 
 
+FAILS = [0]  # consecutive failed requests; Nasdaq sometimes stops answering for hours
+
+
+class NasdaqDown(Exception):
+    pass
+
+
 def get(path, day):
     for i in range(3):
         try:
-            r = S.get(f"https://api.nasdaq.com/api/calendar/{path}", params={"date": day}, timeout=30)
+            r = S.get(f"https://api.nasdaq.com/api/calendar/{path}", params={"date": day}, timeout=20)
             if r.ok:
+                FAILS[0] = 0
                 return ((r.json() or {}).get("data") or {}).get("rows") or []
             log("HTTP", r.status_code, path, day)
         except (requests.RequestException, ValueError) as e:
             log("error", path, day, e)
+        FAILS[0] += 1
+        if FAILS[0] >= 5:  # give up early instead of waiting into the job timeout; a later run retries
+            raise NasdaqDown
         time.sleep(3 * (i + 1))
     return None
 
@@ -102,6 +113,11 @@ def cap(x):
 def main():
     today = dt.date.today()
     monday = today - dt.timedelta(days=today.weekday()) + (dt.timedelta(days=7) if today.weekday() >= 5 else dt.timedelta())
+    if "--if-needed" in sys.argv and OUT.exists():  # scheduled retries stop once this week is complete
+        cur = json.loads(OUT.read_text())
+        if cur.get("week_start") == monday.isoformat() and not cur.get("failed_days"):
+            log("Kalender dieser Woche ist schon vollständig")
+            return 0
     days = [monday + dt.timedelta(days=i) for i in range(7)]
     watch = set()
     for f, k in (("signals.json", "buys"),):
@@ -118,10 +134,14 @@ def main():
     out_days, failed = [], 0
     for d in days:
         ds = d.isoformat()
-        econ = get("economicevents", ds)
-        time.sleep(1)
-        earn = get("earnings", ds) if d.weekday() < 5 else []
-        time.sleep(1)
+        try:
+            econ = get("economicevents", ds)
+            time.sleep(1)
+            earn = get("earnings", ds) if d.weekday() < 5 else []
+            time.sleep(1)
+        except NasdaqDown:
+            log("Nasdaq antwortet nicht, Abbruch ohne Änderung, der nächste geplante Lauf versucht es erneut")
+            return 1
         if econ is None or earn is None:  # keep what we had for this day
             failed += 1
             if ds in old_days:
@@ -154,9 +174,11 @@ def main():
         out_days.append({"date": ds, "events": events, "earnings": reports})
         log(f"{ds}: {len(events)} Termine, {len(reports)} Quartalszahlen")
     out = {"updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "week_start": monday.isoformat(), "days": out_days, "failed_days": failed}
-    if out_days:
-        OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
+    if not out_days:
+        return 1
+    OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
