@@ -330,6 +330,16 @@ def txt(el, path):
     return (x.text or "").strip() if x is not None and x.text else ""
 
 
+EXERCISE_RX = re.compile(r"exercis\w* (of )?(\w+ ){0,3}(stock )?options?|option exercise", re.I)
+
+
+def drop_exercises(trades):
+    """Remove 'purchases' that are the buy leg of an option exercise: same filing, owner and day as a sale
+    at a price far below the sale price (older entries lack the footnote check)."""
+    sales = {(t["acc"], t["owner"], t["date"]): t["price"] for t in trades if t.get("type") == "Verkauf"}
+    return [t for t in trades if not (t.get("type", "Kauf") == "Kauf" and t["price"] < 0.8 * sales.get((t["acc"], t["owner"], t["date"]), 0))]
+
+
 def parse_form4(text: str, path: str):
     m = re.search(r"<ownershipDocument>.*?</ownershipDocument>", text, re.S)
     if not m:
@@ -357,9 +367,13 @@ def parse_form4(text: str, path: str):
     link = f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc.replace('-', '')}/{acc}-index.html"
     out = []
     planned = txt(doc, "aff10b5One") in ("1", "true")
+    notes = {f.get("id"): (f.text or "") for f in doc.findall("footnotes/footnote")}
     for t in doc.findall("nonDerivativeTable/nonDerivativeTransaction"):
         code = txt(t, "transactionCoding/transactionCode")
         if code not in ("P", "S"):
+            continue
+        refs = " ".join(notes.get(f.get("id"), "") for f in t.iter("footnoteId"))
+        if code == "P" and EXERCISE_RX.search(refs):  # option exercise booked as a purchase, not a buy decision
             continue
         try:
             sh = float(txt(t, "transactionAmounts/transactionShares/value") or 0)
@@ -423,6 +437,7 @@ def fetch_insiders():
         trades += [t for t in agg.values() if t["value"] >= INSIDER_MIN_VALUE]
         done.add(day.isoformat())
     cutoff = (today - dt.timedelta(days=INSIDER_KEEP_DAYS)).isoformat()
+    trades = drop_exercises(trades)
     seen, uniq = set(), []
     for t in sorted(trades, key=lambda t: (t["filed"], t["value"]), reverse=True):
         t.setdefault("type", "Kauf")
