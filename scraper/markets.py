@@ -19,6 +19,7 @@ MARKETS = [
     ("SI=F", "Silber", "Rohstoff", "$ je Feinunze"),
     ("BZ=F", "Öl Brent", "Rohstoff", "$ je Barrel"),
     ("CL=F", "Öl WTI", "Rohstoff", "$ je Barrel"),
+    ("EURUSD=X", "Euro in Dollar", "Währung", "US Dollar je Euro"),
     ("BTC-USD", "Bitcoin", "Kryptowährung", "$"),
     ("ETH-USD", "Ethereum", "Kryptowährung", "$"),
 ]

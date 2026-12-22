@@ -879,3 +879,47 @@ table.bt.trend-tbl th:last-child, table.bt.trend-tbl td:last-child { padding-rig
 @media (max-width: 600px) { .btc-trend .t-wide { display: none; } table.bt.trend-tbl th, table.bt.trend-tbl td { padding-left: 6px; padding-right: 6px; } }
 .oi-svg text.oi-wall { paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
 .btc-trend .trend-tbl td .bt-sub { white-space: nowrap; }
+
+/* Märkte: Auswahl oben, kompakte Liste, Leitzinsen */
+.market-detail { scroll-margin-top: 64px; }
+.m-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: -4px -16px 12px; padding: 2px 16px 4px; scroll-padding-inline: 16px; overscroll-behavior-x: contain; }
+.m-chips::-webkit-scrollbar { display: none; }
+.m-chips button { flex: none; border: 0; border-radius: 999px; padding: 7px 13px; font: inherit; font-size: .875rem; font-weight: 600; background: var(--fill); color: var(--label); cursor: pointer; transition: transform .1s ease-out, background-color .2s; }
+.m-chips button:active { transform: scale(.96); }
+.m-chips button[aria-selected="true"] { background: var(--label); color: var(--card); }
+.mlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.mlist-group { background: var(--card); border-radius: var(--radius); padding: 4px 0; min-width: 0; }
+.mlist-head { font-size: .75rem; font-weight: 600; color: var(--label-2); text-transform: uppercase; letter-spacing: .04em; padding: 10px 16px 4px; }
+.mrow { display: grid; grid-template-columns: minmax(0, 1fr) 64px auto; align-items: center; gap: 12px; width: 100%; border: 0; background: none; color: var(--label); font: inherit; text-align: left; padding: 10px 16px; cursor: pointer; border-top: .5px solid var(--sep); transition: background-color .15s; }
+.mlist-head + .mrow { border-top: 0; }
+.mrow:active { background: var(--fill); }
+.mrow[aria-pressed="true"] { background: color-mix(in srgb, var(--blue) 9%, transparent); }
+.mrow-name { display: grid; min-width: 0; }
+.mrow-name b { font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrow-name i { font-style: normal; font-size: .75rem; color: var(--label-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mrow svg { width: 64px; height: 28px; display: block; }
+.mrow-px { display: grid; justify-items: end; gap: 3px; }
+.mrow-px b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mrow .chg { font-size: .75rem; min-width: 58px; text-align: center; }
+.rate-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rate-tile { background: var(--card); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+.rate-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rate-name { font-weight: 700; font-size: 1.0625rem; letter-spacing: -.015em; }
+.rate-move { font-size: .75rem; font-weight: 600; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+.rate-move.up { color: var(--red); background: color-mix(in srgb, var(--red-dot) 14%, transparent); }
+.rate-move.down { color: var(--green); background: color-mix(in srgb, var(--green-dot) 14%, transparent); }
+.rate-val { font-size: clamp(1.625rem, 6vw, 2rem); font-weight: 700; letter-spacing: -.03em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.rate-sub { font-size: .8125rem; color: var(--label-2); }
+.rate-next { display: grid; margin-top: 12px; padding-top: 10px; border-top: .5px solid var(--sep); }
+.rate-next .k { font-size: .75rem; color: var(--label-2); }
+.rate-next b { font-weight: 600; }
+.rate-days { font-size: .8125rem; color: var(--blue); font-weight: 600; }
+.rate-more { margin-top: 8px; font-size: .8125rem; }
+.rate-more summary { color: var(--blue); cursor: pointer; font-weight: 600; list-style: none; }
+.rate-more summary::-webkit-details-marker { display: none; }
+.rate-more summary::after { content: " ›"; }
+.rate-more[open] summary::after { content: " ⌄"; }
+.rate-more ul { margin: 6px 0 0; padding: 0; list-style: none; color: var(--label-2); display: grid; gap: 3px; }
+.rate-more i { font-style: normal; color: var(--label-3); }
+@media (max-width: 760px) { .mlist, .rate-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .m-chips button, .mrow { transition: none; } }

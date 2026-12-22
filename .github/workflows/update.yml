@@ -65,6 +65,9 @@ jobs:
       - name: Marktkurse
         run: python scraper/markets.py
         continue-on-error: true
+      - name: Leitzinsen von Fed und EZB
+        run: python scraper/rates.py
+        continue-on-error: true
       - name: Bitcoin Indikatoren
         run: python scraper/btc_indicators.py
         continue-on-error: true

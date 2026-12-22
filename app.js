@@ -201,7 +201,7 @@
     investoren: () => getJSON("data/institutions.json").then(initInvestors),
     news: () => Promise.all([getJSON("data/news.json"), getJSON("data/recap.json"), getJSON("data/calendar.json")]).then(([n, r, c]) => { renderCalendar(c); initNews(n, r); }),
     insider: () => Promise.all([getJSON("data/insiders.json"), getJSON("data/bafin.json")]).then(([a, b]) => initInsider(a, b)),
-    maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json")]).then(([m, sec]) => { S.sectors = sec || S.sectors; initMarkets(m); }),
+    maerkte: () => Promise.all([getJSON("data/markets.json"), getJSON("data/sectors.json"), getJSON("data/rates.json")]).then(([m, sec, r]) => { S.sectors = sec || S.sectors; initMarkets(m); renderRates(r); }),
     krypto: () => Promise.all([S.markets ? Promise.resolve(S.markets) : getJSON("data/markets.json"), getJSON("data/btc_indicators.json"), getJSON("data/btc_backtest.json"), getJSON("data/literature_test.json")]).then(([m, ind, bt, lit]) => { S.btcInd = ind; S.btcBt = bt; S.lit = S.lit || lit; initKrypto(m); }),
     empfehlungen: () => Promise.all([getJSON("data/signals.json"), getJSON("data/backtest.json"), getJSON("data/sectors.json"), getJSON("data/shorts.json"), getJSON("data/calibration.json"), getJSON("data/rotation_test.json"), getJSON("data/backtest_5y.json"), getJSON("data/research.json"), getJSON("data/hold_test.json"), getJSON("data/hold_test_45.json"), getJSON("data/hold_test_50.json"), getJSON("data/company_info.json").then((ci) => { S.company = ci || {}; }), getJSON("data/paper.json").then(renderPaper), getJSON("data/variants.json").then((v) => { S.variants = v; }), getJSON("data/kgv_test.json").then((v) => { S.kgv = v; }), getJSON("data/hold_profit_test.json").then((v) => { S.holdProfit = v; }), getJSON("data/winner_test.json").then((v) => { S.winner = v; }), getJSON("data/strategies_test.json").then((v) => { S.strat = v; }), getJSON("data/paper_test.json").then((v) => { S.paper = v; }), getJSON("data/newer_test.json").then((v) => { S.newer = v; }), getJSON("data/paper_model.json").then(renderPaperModel), getJSON("data/leverage_test.json").then((v) => { S.lev = v; }), getJSON("data/short_test.json").then((v) => { S.shortT = v; }), getJSON("data/extension_test.json").then((v) => { S.ext = v; }), getJSON("data/tech_test.json").then((v) => { S.techT = v; }), getJSON("data/literature_test.json").then((v) => { S.lit = v; }), getJSON("data/insider_detail_test.json").then((v) => { S.idt = v; }), getJSON("data/tr_momentum.json").then(renderTrm), getJSON("data/apps.json").then((a) => { S.apps = (a && a.tickers) || {}; S.appsChecked = !!(a && a.ls_checked); }).then(() => getJSON("data/ai_biotech.json")).then(renderAiBio)])
       .then(([a, b, c, d, e, f, g, h, k, l, m50]) => { if (b) b.hold50 = m50; S.backtest = b; if (b) { b.calibration = e || b.calibration; b.rotation = f; b.fiveyear = g; b.research = h; b.hold = k; b.hold45 = l; } initSignals(a, c, d); initBacktest(b); }),
@@ -642,7 +642,8 @@
   const RANGES = [["1T", 0], ["1W", 7], ["1M", 30], ["1J", 365], ["5J", 1830]];
   const RANGE_TEXT = { "1T": "heute", "1W": "in einer Woche", "1M": "in einem Monat", "1J": "in einem Jahr", "5J": "in fünf Jahren" };
   const rangeChange = (m) => ({ "1T": m.change_1d, "1W": m.change_1w, "1M": m.change_1m, "1J": m.change_1y, "5J": m.change_5y }[S.mRange]);
-  const fmtPrice = (m, v) => (v == null ? "–" : m.unit.startsWith("$") ? price(v) : nf2.format(v));
+  const nf4 = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  const fmtPrice = (m, v) => (v == null ? "–" : m.unit.startsWith("$") ? price(v) : m.kind === "Währung" ? nf4.format(v) + " $" : nf2.format(v));
   function seriesFor(m, range) {
     if (range === "1T") return (m.intraday || []).slice();
     const days = RANGES.find((r) => r[0] === range)[1];
@@ -667,6 +668,28 @@
     subtitles.maerkte = updatedText(d.updated, " · tägliche Aktualisierung");
     $("mNote").textContent = "Kurse von Yahoo Finance. Indizes in Punkten, Gold und Silber als Terminkontrakt je Feinunze in US Dollar, Öl als Terminkontrakt je Barrel (159 Liter) in US Dollar, Brent für die Nordsee und WTI für die USA, Kryptowährungen in US Dollar. Die Kurse werden einmal täglich am Morgen aktualisiert und zeigen den letzten Schlusskurs, bei Kryptowährungen den Stand am Morgen. Zum Abfahren des Diagramms mit dem Finger oder der Maus über die Kurve fahren.";
     renderMarketGrid(); renderMarketDetail(); renderRotation();
+  }
+  function renderRates(r) {
+    const box = $("mRates");
+    if (!box) return;
+    if (!r) { box.innerHTML = `<p class="empty">Die Leitzinsen werden beim nächsten täglichen Lauf geladen.</p>`; return; }
+    const now = Date.now(), pc = (x) => (x == null ? "–" : nf2.format(x) + " %");
+    const next = (ms) => ms.find((x) => new Date(x.time).getTime() > now - 2 * 3600e3);
+    const days = (x) => { const d = Math.round((new Date(x.date + "T12:00:00") - new Date(new Date().toDateString() + " 12:00")) / 864e5); return d <= 0 ? "heute" : d === 1 ? "morgen" : `in ${d} Tagen`; };
+    const dLong = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+    const move = (cur, prev) => (prev == null ? "" : cur > prev ? `<span class="rate-move up">▲ +${nf2.format(cur - prev)} Pp.</span>` : cur < prev ? `<span class="rate-move down">▼ −${nf2.format(prev - cur)} Pp.</span>` : "");
+    const tile = (name, sub, value, mv, since, ms) => {
+      const n = next(ms), rest = ms.filter((x) => n && x.date > n.date);
+      return `<div class="rate-tile"><div class="rate-top"><span class="rate-name">${name}</span>${mv}</div>
+        <div class="rate-val">${value}</div><div class="rate-sub">${sub} · gilt seit ${fmtDate(since)}</div>
+        ${n ? `<div class="rate-next"><span class="k">Nächster Zinsentscheid</span><b>${dLong(n.date)}, ${n.time_de} Uhr</b><span class="rate-days">${days(n)}${n.note ? " · " + esc(n.note) : ""}</span></div>` : ""}
+        ${rest.length ? `<details class="rate-more"><summary>Weitere Termine</summary><ul>${rest.map((x) => `<li>${dLong(x.date)}, ${x.time_de} Uhr${x.note ? ` <i>${esc(x.note)}</i>` : ""}</li>`).join("")}</ul></details>` : ""}</div>`;
+    };
+    const f = r.fed, e = r.ecb;
+    box.innerHTML = `<div class="rate-grid">
+      ${tile("Fed", "Zielspanne Federal Funds Rate", `${nf2.format(f.lower)} bis ${pc(f.upper)}`, move(f.upper, f.prev_upper), f.since, r.fed_meetings || [])}
+      ${tile("EZB", `Einlagensatz · Hauptrefinanzierungssatz ${pc(e.mro)}`, pc(e.deposit), move(e.deposit, e.prev_deposit), e.since, r.ecb_meetings || [])}</div>
+      <p class="footnote">Der Einlagensatz ist der Zins, den Banken für Geld bei der EZB bekommen, und steuert die kurzfristigen Zinsen im Euroraum. Die Fed legt eine Zielspanne für den Zins fest, zu dem sich Banken über Nacht Geld leihen. Uhrzeiten in deutscher Zeit, bei der Fed die Veröffentlichung der Entscheidung, bei der EZB die Bekanntgabe vor der Pressekonferenz. Quelle ${esc([r.sources && r.sources.fed, r.sources && r.sources.ecb].filter(Boolean).join(" und ") || "Fed und EZB")}, die Termine aus den Kalendern beider Notenbanken.</p>`;
   }
   function initKrypto(d) {
     S.markets = S.markets || d;
@@ -1025,15 +1048,21 @@
     $("rotBox").querySelectorAll("[data-rot]").forEach((el) => el.addEventListener("click", () => { S.rotSel = S.rotSel === el.dataset.rot ? "" : el.dataset.rot; renderRotation(); }));
   }
   function renderMarketGrid() {
-    $("mGrid").innerHTML = S.markets.markets.map((m) => `<button type="button" class="mcard" data-market="${esc(m.symbol)}" aria-pressed="${m.symbol === S.mSel}">
-      <span class="mname"><span>${esc(m.name)}</span>${chgPill(m.change_1d)}</span><span class="mkind">${esc(m.kind)}</span>
-      <span class="mprice">${fmtPrice(m, m.price)}</span>${spark(m)}</button>`).join("");
+    const kinds = [...new Set(S.markets.markets.map((m) => m.kind))];
+    $("mGrid").innerHTML = kinds.map((k) => `<div class="mlist-group"><div class="mlist-head">${esc(k === "Index" ? "Indizes" : k === "Rohstoff" ? "Rohstoffe" : k === "Währung" ? "Währung" : "Kryptowährungen")}</div>
+      ${S.markets.markets.filter((m) => m.kind === k).map((m) => `<button type="button" class="mrow" data-market="${esc(m.symbol)}" aria-pressed="${m.symbol === S.mSel}">
+        <span class="mrow-name"><b>${esc(m.name)}</b><i>${esc(m.unit === "$" ? "US Dollar" : m.unit)}</i></span>${spark(m)}
+        <span class="mrow-px"><b>${fmtPrice(m, m.price)}</b>${chgPill(m.change_1d)}</span></button>`).join("")}</div>`).join("");
+  }
+  function marketChips() {
+    return `<div class="m-chips" id="mChips" role="tablist" aria-label="Markt wählen">${S.markets.markets.map((m) => `<button type="button" role="tab" data-market="${esc(m.symbol)}" data-chip="1" aria-selected="${m.symbol === S.mSel}">${esc(m.name)}</button>`).join("")}</div>`;
   }
   function renderMarketDetail() {
     const m = S.markets.markets.find((x) => x.symbol === S.mSel) || S.markets.markets[0];
     S.mSel = m.symbol;
     const rc = rangeChange(m);
-    $("mDetail").innerHTML = `<div class="md-head"><div><div class="md-name">${esc(m.name)}</div><div class="md-unit">${esc(m.kind)} · ${esc(m.unit)}</div></div>
+    const keep = $("mChips") ? $("mChips").scrollLeft : 0;
+    $("mDetail").innerHTML = `${marketChips()}<div class="md-head"><div><div class="md-name">${esc(m.name)}</div><div class="md-unit">${esc(m.kind)} · ${esc(m.unit)}</div></div>
       <div class="segmented small" id="mRange" role="radiogroup" aria-label="Zeitraum">${RANGES.map(([r]) => `<button type="button" data-v="${r}" aria-pressed="${r === S.mRange}">${r}</button>`).join("")}</div></div>
       <div class="md-price" id="mdPrice">${fmtPrice(m, m.price)}</div>
       <div class="md-change ${cls(rc)}" id="mdChange">${pct(rc)} <span style="color:var(--label-2);font-weight:400">${RANGE_TEXT[S.mRange]}</span></div>
@@ -1047,6 +1076,9 @@
         <div><div class="k">52W Hoch</div><div class="v">${fmtPrice(m, m.high_52w)}</div></div>
         <div><div class="k">52W Tief</div><div class="v">${fmtPrice(m, m.low_52w)}</div></div></div>`;
     segmented($("mRange"), (v) => { S.mRange = v; renderMarketDetail(); });
+    const ch = $("mChips"); ch.scrollLeft = keep;
+    const on = ch.querySelector('[aria-selected="true"]');
+    if (on) { const a = on.offsetLeft - 16, b = on.offsetLeft + on.offsetWidth - ch.clientWidth + 16; if (ch.scrollLeft > a) ch.scrollLeft = a; else if (ch.scrollLeft < b) ch.scrollLeft = b; }
     drawMarketChart(m);
   }
   function drawMarketChart(m) {
@@ -1060,7 +1092,7 @@
     const sx = (i) => L + (i / (s.length - 1)) * (W - L - R);
     const sy = (v) => T + ((y1 - v) / (y1 - y0)) * (H - T - B);
     const ref = S.mRange === "1T" && m.prev_close ? m.prev_close : vals[0];
-    const col = vals[vals.length - 1] >= ref ? "var(--green-dot)" : "var(--red-dot)";
+    const rc0 = rangeChange(m), col = (rc0 != null ? rc0 >= 0 : vals[vals.length - 1] >= ref) ? "var(--green-dot)" : "var(--red-dot)";
     const line = s.map((p, i) => `${i ? "L" : "M"}${sx(i).toFixed(1)},${sy(p[1]).toFixed(1)}`).join("");
     const area = `${line}L${sx(s.length - 1).toFixed(1)},${H - B}L${sx(0).toFixed(1)},${H - B}Z`;
     let grid = "";
@@ -1096,10 +1128,20 @@
       $("mdScrub").textContent = S.mRange === "1T" ? new Date(d).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) + " Uhr" : fmtDate(d.slice(0, 10));
     };
     const hide = () => { cur.setAttribute("opacity", "0"); $("mdPrice").innerHTML = base.price; $("mdChange").innerHTML = base.change; $("mdChange").className = base.cls; $("mdScrub").textContent = base.scrub; };
-    let active = false;
-    box.onpointerdown = (e) => { active = true; try { box.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ } show(e.clientX); };
-    box.onpointermove = (e) => { if (active || e.pointerType === "mouse") show(e.clientX); };
-    box.onpointerup = box.onpointercancel = () => { active = false; hide(); };
+    let active = false, start = null, hold = 0;
+    const begin = (e) => { active = true; clearTimeout(hold); try { box.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ } show(e.clientX); };
+    box.onpointerdown = (e) => {
+      if (e.pointerType === "mouse") return begin(e);
+      start = { x: e.clientX, y: e.clientY }; // touch: wait for intent, a sideways move or a short hold
+      hold = setTimeout(() => begin(e), 220);
+    };
+    box.onpointermove = (e) => {
+      if (active || e.pointerType === "mouse") return show(e.clientX);
+      if (!start) return;
+      const dx = Math.abs(e.clientX - start.x), dy = Math.abs(e.clientY - start.y);
+      if (dy > 8 && dy > dx) { clearTimeout(hold); start = null; } else if (dx > 8) begin(e);
+    };
+    box.onpointerup = box.onpointercancel = () => { active = false; start = null; clearTimeout(hold); hide(); };
     box.onpointerleave = () => { if (!active) hide(); };
   }
   addEventListener("resize", debounce(() => { if (S.view === "maerkte" && S.markets) drawMarketChart(S.markets.markets.find((x) => x.symbol === S.mSel)); }, 120));
@@ -1987,7 +2029,11 @@
       return;
     }
     const mk = e.target.closest("[data-market]");
-    if (mk) { S.mSel = mk.dataset.market; renderMarketGrid(); renderMarketDetail(); $("mDetail").scrollIntoView({ behavior: reduceMotion.matches ? "auto" : "smooth", block: "nearest" }); return; }
+    if (mk) {
+      S.mSel = mk.dataset.market; renderMarketGrid(); renderMarketDetail();
+      if (!mk.dataset.chip) $("mDetail").scrollIntoView({ behavior: reduceMotion.matches ? "auto" : "smooth", block: "start" });
+      return;
+    }
     const m = e.target.closest("[data-member]"); if (m) return openMember(m.dataset.member);
     const inv = e.target.closest("[data-investor]"); if (inv) return openInvestor(inv.dataset.investor);
     const cl = e.target.closest("[data-cluster]"); if (cl) return openCluster(cl.dataset.cluster);
