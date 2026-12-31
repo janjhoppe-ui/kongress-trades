@@ -1,19 +1,19 @@
 {
- "updated": "2026-12-30T12:05:55+00:00",
+ "updated": "2026-12-31T12:30:08+00:00",
  "fed": {
   "lower": 4.0,
   "upper": 4.25,
   "since": "2026-12-10",
   "prev_lower": 3.75,
   "prev_upper": 4.0,
-  "asof": "2026-12-28"
+  "asof": "2026-12-29"
  },
  "ecb": {
   "deposit": 2.75,
   "mro": 2.9,
   "since": "2026-12-23",
   "prev_deposit": 2.5,
-  "asof": "2026-12-30",
+  "asof": "2026-12-31",
   "announced": null
  },
  "sources": {
